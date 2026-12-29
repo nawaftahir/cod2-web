@@ -943,6 +943,19 @@ export default function ModelStudio(props: {
                   onSpeedChange={(s) => setPlaybackSpeed(s)}
                   onRootMotionChange={(r) => setRootMotion(r)}
                   onClearAnim={() => setActiveAnimId(null)}
+                  onOpenInAnims={
+                    isFeatureEnabled('anims')
+                      ? () => {
+                          const animId = activeAnimId();
+                          const modelId = props.entry.id;
+                          props.onSelectId(null);
+                          navigateTo(
+                            'anims',
+                            `anim=${encodeURIComponent(animId ?? '')}&model=${encodeURIComponent(modelId)}`,
+                          );
+                        }
+                      : undefined
+                  }
                 />
               </Show>
             </div>
@@ -1129,6 +1142,7 @@ export default function ModelStudio(props: {
                       <div class="flex flex-wrap gap-1.5 text-[12px]">
                         <button
                           type="button"
+                          title="Copy this model as a Radiant entity"
                           onClick={() =>
                             copyText(`{\n"classname" "misc_model"\n"model" "${props.entry.id}"\n}`)
                           }
@@ -1138,6 +1152,7 @@ export default function ModelStudio(props: {
                         </button>
                         <button
                           type="button"
+                          title="Copy the script line that sets this model"
                           onClick={() => copyText(`self setModel("${props.entry.id}");`)}
                           class="rounded border border-border bg-bg-0 px-2 py-1 font-mono text-text-1 hover:border-border-strong hover:text-text-0"
                         >
@@ -1167,6 +1182,11 @@ export default function ModelStudio(props: {
                             {(fx) => (
                               <button
                                 type="button"
+                                title={
+                                  effectsEnabled
+                                    ? 'Open this effect in Effects'
+                                    : 'Copy the file name'
+                                }
                                 onClick={() => {
                                   if (effectsEnabled) {
                                     props.onSelectId(null);
@@ -1196,6 +1216,7 @@ export default function ModelStudio(props: {
                       <input
                         type="text"
                         placeholder="Filter bones or tag_*..."
+                        title="Show only the bones with this text in the name"
                         value={boneFilter()}
                         onInput={(e) => setBoneFilter(e.currentTarget.value)}
                         class="h-7 min-w-0 flex-1 rounded border border-border bg-bg-0 px-2 text-[12px] text-text-0 placeholder:text-text-2"
@@ -1243,6 +1264,7 @@ export default function ModelStudio(props: {
                             </button>
                             <button
                               type="button"
+                              title="Copy the script line that attaches this model here"
                               onClick={() =>
                                 copyText(`self attach("${props.entry.id}", "${bone().name}");`)
                               }
@@ -1272,6 +1294,7 @@ export default function ModelStudio(props: {
                         {(b) => (
                           <button
                             type="button"
+                            title="Highlight this bone on the model"
                             onClick={() => {
                               const bone = b();
                               setSelectedBoneIndex((cur) => (cur === bone.index ? -1 : bone.index));
@@ -1350,6 +1373,7 @@ export default function ModelStudio(props: {
                     <input
                       type="text"
                       placeholder="Filter XAnims (e.g. stand, reload, walk)..."
+                      title="Show only the animations with this text in the name"
                       value={animFilter()}
                       onInput={(e) => setAnimFilter(e.currentTarget.value)}
                       class="h-7 rounded border border-border bg-bg-0 px-2 text-[12px] text-text-0 placeholder:text-text-2"
@@ -1370,6 +1394,7 @@ export default function ModelStudio(props: {
                           {(item) => (
                             <button
                               type="button"
+                              title="Play or stop this animation"
                               onClick={() => {
                                 const id = item().entry.id;
                                 setActiveAnimId((cur) => (cur === id ? null : id));

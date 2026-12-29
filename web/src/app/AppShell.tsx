@@ -1,4 +1,4 @@
-import { Errored, For, Loading, Show, createSignal, lazy, onSettled } from 'solid-js';
+import { Errored, For, Loading, Show, createEffect, createSignal, lazy, onSettled } from 'solid-js';
 import {
   ENABLED_FEATURES,
   activeFeature,
@@ -23,6 +23,7 @@ const CommandPalette = lazy(() =>
 );
 const ModelsView = lazy(() => import('../features/models/ModelsView'));
 const EffectsView = lazy(() => import('../features/effects/EffectsView'));
+const AnimsView = lazy(() => import('../features/anims/AnimsView'));
 
 function bindShellShortcuts(togglePalette: () => void): () => void {
   const onKey = (e: KeyboardEvent) => {
@@ -54,6 +55,7 @@ function PageError(props: { error: unknown }) {
       <code class="max-w-full text-[12px] break-words text-red">{String(props.error)}</code>
       <button
         type="button"
+        title="Load the site again"
         onClick={() => window.location.reload()}
         class="inline-flex h-8 items-center rounded border border-border bg-bg-2 px-2.5 text-text-1 hover:text-text-0"
       >
@@ -65,6 +67,15 @@ function PageError(props: { error: unknown }) {
 
 export function AppShell() {
   const [cmdOpen, setCmdOpen] = createSignal(false);
+  let navEl: HTMLElement | undefined;
+
+  // On a narrow screen the open page can be outside the visible part of the bar
+  createEffect(
+    () => activeFeature(),
+    () => {
+      navEl?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+    },
+  );
 
   onSettled(() => {
     bindRouterListener();
@@ -78,6 +89,7 @@ export function AppShell() {
         <div class="flex min-w-0 items-center gap-5">
           <a
             href={activePath()}
+            title="Reset this page"
             onClick={(e) => {
               e.preventDefault();
               navigateTo(activeFeature());
@@ -91,13 +103,21 @@ export function AppShell() {
           </a>
 
           <Show when={ENABLED_FEATURES.length > 0}>
-            <nav aria-label="Workspaces" class="flex min-w-0 items-center gap-1">
+            <nav
+              ref={(el) => {
+                navEl = el;
+              }}
+              aria-label="Workspaces"
+              class="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
+            >
               <For each={ENABLED_FEATURES}>
                 {(feat) => (
                   <button
                     type="button"
+                    title={feat.description}
+                    aria-current={activeFeature() === feat.id ? 'page' : undefined}
                     onClick={() => navigateTo(feat.id)}
-                    class={`relative flex h-12 items-center px-2.5 text-[13px] font-medium transition-[color] duration-150 ${
+                    class={`relative flex h-12 shrink-0 items-center px-2.5 text-[13px] font-medium transition-[color] duration-150 ${
                       activeFeature() === feat.id ? 'text-text-0' : 'text-text-1 hover:text-text-0'
                     }`}
                   >
@@ -169,6 +189,17 @@ export function AppShell() {
               }
             >
               <EffectsView />
+            </Loading>
+          </Show>
+          <Show when={activeFeature() === 'anims'}>
+            <Loading
+              fallback={
+                <div class="flex flex-1 items-center justify-center text-[13px] text-text-1">
+                  Loading Animations...
+                </div>
+              }
+            >
+              <AnimsView />
             </Loading>
           </Show>
         </Errored>

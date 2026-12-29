@@ -61,6 +61,7 @@ export function ModModal(props: { onClose: () => void }) {
               type="button"
               onClick={() => props.onClose()}
               aria-label="Close modal"
+              title="Close (Esc)"
               class="inline-flex h-7 w-7 items-center justify-center rounded text-text-1 transition-[background-color,color] duration-150 hover:bg-bg-3 hover:text-text-0"
             >
               <IconClose />
@@ -88,6 +89,7 @@ export function ModModal(props: { onClose: () => void }) {
               <p class="text-[13px] text-text-1">Drop .iwd archives here, or pick from disk</p>
               <button
                 type="button"
+                title="Pick .iwd files from your computer"
                 onClick={() => iwdInputEl?.click()}
                 class="inline-flex items-center gap-1.5 rounded bg-accent px-3.5 py-1.5 text-[13px] font-medium text-bg-0 transition-[background-color] duration-150 hover:bg-accent-bright"
               >
@@ -104,6 +106,7 @@ export function ModModal(props: { onClose: () => void }) {
                   </h3>
                   <button
                     type="button"
+                    title="Take out all mods"
                     onClick={() => void clearCustomIwds()}
                     class="text-[12px] text-text-1 transition-[color] duration-150 hover:text-text-0"
                   >
@@ -121,6 +124,7 @@ export function ModModal(props: { onClose: () => void }) {
                           <span class="tabular text-[12px] text-text-2">{formatMb(file.size)}</span>
                           <button
                             type="button"
+                            title="Take out this mod"
                             onClick={() => void removeCustomIwd(file.name)}
                             class="text-[12px] text-text-1 transition-[color] duration-150 hover:text-red"
                           >

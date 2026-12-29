@@ -41,6 +41,12 @@ describe('route registry and aliases', () => {
       matchedPath: '/effects',
       inlineAssetId: 'explosions/grenadeexp_default',
     });
+    expect(resolveFeaturePath('/anims', false).feature).toBe('anims');
+    expect(resolveFeaturePath('/animations', false)).toEqual({
+      feature: 'anims',
+      matchedPath: '/animations',
+      inlineAssetId: null,
+    });
     expect(resolveFeaturePath('/demos', true).feature).toBe('demo');
     expect(resolveFeaturePath('/mvm', true).feature).toBe('studio');
   });

@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js';
 
-export type FeatureId = 'textures' | 'models' | 'effects' | 'demo' | 'studio';
+export type FeatureId = 'textures' | 'models' | 'effects' | 'anims' | 'demo' | 'studio';
 
 export interface FeatureDef {
   readonly id: FeatureId;
@@ -34,6 +34,14 @@ export const FEATURES: readonly FeatureDef[] = [
     aliases: ['/fx', '/fx-gallery'],
     label: 'Effects',
     description: 'Real-time .efx particle previewer and live editor',
+    enabled: true,
+  },
+  {
+    id: 'anims',
+    path: '/anims',
+    aliases: ['/animations'],
+    label: 'Animations',
+    description: 'XAnim browser, model playback, notetracks, and effect-on-note testing',
     enabled: true,
   },
   {
@@ -127,11 +135,11 @@ export function resolveFeaturePath(pathname: string, includeDisabled = false): R
 export function normalizeLegacySearch(search: string, inlineAssetId: string | null): string {
   const params = new URLSearchParams(search);
   const legacyView = params.get('view');
-  if (legacyView && !params.has('inspect') && !params.has('fx')) {
+  if (legacyView && !params.has('inspect') && !params.has('fx') && !params.has('anim')) {
     params.set('inspect', legacyView);
     params.delete('view');
   }
-  if (inlineAssetId && !params.has('inspect') && !params.has('fx')) {
+  if (inlineAssetId && !params.has('inspect') && !params.has('fx') && !params.has('anim')) {
     params.set('inspect', inlineAssetId);
   }
   const str = params.toString();

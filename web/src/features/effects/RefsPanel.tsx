@@ -1,6 +1,6 @@
 import { For, Show } from 'solid-js';
-import { navigateTo } from '../../app/registry';
-import { CopyButton, RefList, Section } from './parts';
+import { isFeatureEnabled, navigateTo } from '../../app/registry';
+import { BUTTON, CopyButton, RefList, Section } from './parts';
 import { effectParents, effectsById, setSelectedEffectId } from './store';
 import type { EffectEntry } from './types';
 
@@ -55,6 +55,16 @@ export function RefsPanel(props: { entry: EffectEntry }) {
             label="loopfx"
             text={`maps\\mp\\_fx::loopfx("${gscKey(props.entry.id)}", origin, ${loopSeconds()});`}
           />
+          <Show when={isFeatureEnabled('anims')}>
+            <button
+              type="button"
+              title="Open Animations with this effect ready to attach to a notetrack"
+              onClick={() => navigateTo('anims', `fx=${encodeURIComponent(props.entry.id)}`)}
+              class={BUTTON}
+            >
+              Try on an animation
+            </button>
+          </Show>
         </div>
       </Section>
 
@@ -64,6 +74,7 @@ export function RefsPanel(props: { entry: EffectEntry }) {
             {(row) => (
               <button
                 type="button"
+                title="Show this effect"
                 onClick={() => setSelectedEffectId(row.id)}
                 style={{ 'padding-left': `${row.depth * 14}px` }}
                 class={`truncate text-left font-mono text-[11px] hover:text-accent ${

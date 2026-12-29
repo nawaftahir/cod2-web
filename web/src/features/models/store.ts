@@ -28,8 +28,10 @@ const [modelCategories, setModelCategories] = createSignal<readonly string[]>([]
 const [modelThemes, setModelThemes] = createSignal<readonly string[]>([]);
 const [modelRefs, setModelRefs] = createSignal<Record<string, ModelRefData>>({});
 const [modelRefsLoaded, setModelRefsLoaded] = createSignal<boolean>(false);
+const [modelRefsError, setModelRefsError] = createSignal<string | null>(null);
 
 const [xanimsStatus, setXanimsStatus] = createSignal<ManifestStatus>('idle');
+const [xanimsError, setXanimsError] = createSignal<string | null>(null);
 const [stockXAnims, setStockXAnims] = createSignal<readonly XAnimIndexEntry[]>([]);
 
 const [modelSearchQuery, setModelSearchQuery] = createSignal<string>('');
@@ -47,6 +49,7 @@ export {
   modelCategories,
   modelModsOnly,
   modelRefs,
+  modelRefsError,
   modelRefsLoaded,
   modelSearchQuery,
   modelSortBy,
@@ -63,6 +66,7 @@ export {
   setRigFilter,
   setSelectedCategory,
   setSelectedModelTheme,
+  xanimsError,
   xanimsStatus,
 };
 
@@ -394,12 +398,14 @@ export function ensureModelRefs(): Promise<void> {
   if (modelRefsReady) return Promise.resolve();
   if (refsPromise) return refsPromise;
   refsPromise = (async () => {
+    setModelRefsError(null);
     try {
       const { refs } = await fetchManifest('models-refs', isModelsRefsManifest);
       modelRefsReady = true;
       setModelRefs(refs);
       setModelRefsLoaded(true);
-    } catch {
+    } catch (err) {
+      setModelRefsError(err instanceof Error ? err.message : String(err));
       refsPromise = null;
     }
   })();
@@ -411,18 +417,31 @@ export function loadXAnimsManifest(): Promise<void> {
   if (xanimsPromise) return xanimsPromise;
   xanimsPromise = (async () => {
     setXanimsStatus('loading');
+    setXanimsError(null);
     try {
       const parsed = await fetchManifest('xanims', isXAnimsManifest);
 
       const boneNames = parsed.bones;
+      const noteNames = parsed.notes ?? [];
       const entries: XAnimIndexEntry[] = parsed.items.map((tuple) => {
-        const [id, frames, fpsRaw, looping, delta, boneIds] = tuple;
+        const [id, frames, fpsRaw, looping, delta, boneIds, rawNotes] = tuple;
         const fps = fpsRaw > 0 ? fpsRaw : 30;
         const boneSet = new Set<string>();
         for (const bi of boneIds) {
           const name = boneNames[bi];
           if (name) boneSet.add(name);
         }
+        const notes =
+          rawNotes && rawNotes.length > 0
+            ? rawNotes.flatMap(([ni, frame]) => {
+                const name = noteNames[ni];
+                if (!name) return [];
+                const time = frames > 1 ? Math.max(0, Math.min(1, frame / (frames - 1))) : 0;
+                return [{ name, frame, time }];
+              })
+            : [];
+        const noteNamesLower =
+          notes.length > 0 ? [...new Set(notes.map((n) => n.name.toLowerCase()))] : [];
         return {
           id,
           frames,
@@ -432,13 +451,16 @@ export function loadXAnimsManifest(): Promise<void> {
           delta: delta === 1,
           boneSet,
           boneCount: boneSet.size,
+          notes,
+          noteNamesLower,
         };
       });
 
       xanimsReady = true;
       setStockXAnims(entries);
       setXanimsStatus('ready');
-    } catch {
+    } catch (err) {
+      setXanimsError(err instanceof Error ? err.message : String(err));
       setXanimsStatus('error');
       xanimsPromise = null;
     }

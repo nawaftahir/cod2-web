@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 import { navigationRevision } from '../../app/registry';
+import { spacePressesFocused } from '../../lib/focus';
 import { vfsRevision } from '../../lib/sources';
 import { ElementCurvePlots } from './CurvePlot';
 import { EffectCatalog } from './EffectCatalog';
@@ -65,7 +66,7 @@ function onShortcut(e: KeyboardEvent): void {
   if (focused?.matches('input, textarea, select')) return;
   if (e.key === ' ') {
     // Space still presses a button reached with the keyboard
-    if (focused?.matches('button:focus-visible, a:focus-visible')) return;
+    if (spacePressesFocused()) return;
     togglePlaying();
   } else if (e.key === 'r') restart();
   else if (e.key === ',') stepBy(-1);
@@ -133,7 +134,12 @@ function Stage() {
           >
             <span class="min-w-0 flex-1 break-words">{problem().text}</span>
             <Show when={problem().canRetry}>
-              <button type="button" onClick={() => void retrySource()} class={BUTTON}>
+              <button
+                type="button"
+                title="Try reading this effect again"
+                onClick={() => void retrySource()}
+                class={BUTTON}
+              >
                 Retry
               </button>
             </Show>
@@ -151,6 +157,7 @@ function CurvesPanel() {
       <div class="mb-2 flex gap-1.5">
         <select
           aria-label="Element"
+          title="The element whose curves are shown"
           value={selectedElement()}
           onChange={(e) => setSelectedElement(Number(e.currentTarget.value))}
           class={`${FIELD} flex-1`}
@@ -243,7 +250,12 @@ function CatalogStatus() {
       <Show when={effectsStatus() === 'error'} fallback={<p>Loading effects...</p>}>
         <p>The list of effects could not be loaded.</p>
         <code class="text-[12px] text-red">{effectsError()}</code>
-        <button type="button" onClick={() => void loadEffectsManifest()} class={BUTTON}>
+        <button
+          type="button"
+          title="Try loading the list of effects again"
+          onClick={() => void loadEffectsManifest()}
+          class={BUTTON}
+        >
           Retry
         </button>
       </Show>
@@ -310,7 +322,12 @@ export default function EffectsView() {
           fallback={
             <div class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
               <p>There is no effect named "{selectedEffectId()}".</p>
-              <button type="button" onClick={() => setSelectedEffectId(null)} class={BUTTON}>
+              <button
+                type="button"
+                title="Show the default effect"
+                onClick={() => setSelectedEffectId(null)}
+                class={BUTTON}
+              >
                 Show another one
               </button>
             </div>

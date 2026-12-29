@@ -583,6 +583,8 @@ size_t exportXAnimsManifest(const Vfs& vfs, const std::string& outdir) {
 
     std::vector<std::string> boneTable;
     std::map<std::string, int> boneIdx;
+    std::vector<std::string> noteTable;
+    std::map<std::string, int> noteIdx;
 
     struct AnimEntry {
         std::string id;
@@ -591,9 +593,11 @@ size_t exportXAnimsManifest(const Vfs& vfs, const std::string& outdir) {
         int looping = 0;
         int delta = 0;
         std::vector<int> bones;
+        std::vector<std::pair<int, int>> notes;
     };
     std::vector<AnimEntry> entries;
     entries.reserve(files.size());
+    size_t totalNotes = 0;
 
     for (const auto& p : files) {
         auto raw = vfs.read(p);
@@ -613,13 +617,22 @@ size_t exportXAnimsManifest(const Vfs& vfs, const std::string& outdir) {
             if (inserted) boneTable.push_back(key);
             e.bones.push_back(it->second);
         }
+        e.notes.reserve(h.notes.size());
+        for (const auto& nt : h.notes) {
+            auto [it, inserted] = noteIdx.emplace(nt.name, static_cast<int>(noteTable.size()));
+            if (inserted) noteTable.push_back(nt.name);
+            e.notes.emplace_back(it->second, static_cast<int>(nt.frame));
+            ++totalNotes;
+        }
         entries.push_back(std::move(e));
     }
 
     std::string json;
-    json.reserve(entries.size() * 96 + 1024);
+    json.reserve(entries.size() * 104 + 2048);
     json += "{\"version\":2,\"bones\":";
     writeJsonStringArray(json, boneTable);
+    json += ",\"notes\":";
+    writeJsonStringArray(json, noteTable);
     json += ",\"items\":[";
     for (size_t i = 0; i < entries.size(); ++i) {
         if (i) json.push_back(',');
@@ -635,7 +648,17 @@ size_t exportXAnimsManifest(const Vfs& vfs, const std::string& outdir) {
             if (b) json.push_back(',');
             json += std::to_string(e.bones[b]);
         }
-        json += "]]";
+        json += "]";
+        if (!e.notes.empty()) {
+            json += ",[";
+            for (size_t n = 0; n < e.notes.size(); ++n) {
+                if (n) json.push_back(',');
+                json += "[" + std::to_string(e.notes[n].first) + "," +
+                        std::to_string(e.notes[n].second) + "]";
+            }
+            json += "]";
+        }
+        json += "]";
     }
     json += "]}\n";
 
@@ -644,8 +667,9 @@ size_t exportXAnimsManifest(const Vfs& vfs, const std::string& outdir) {
 
     auto t1 = std::chrono::steady_clock::now();
     double secs = std::chrono::duration<double>(t1 - t0).count();
-    std::printf("[xanims]   indexed %zu animations (%zu unique bones) in %.2fs -> %.1f KB\n",
-                entries.size(), boneTable.size(), secs, json.size() / 1024.0);
+    std::printf(
+        "[xanims]   indexed %zu animations (%zu unique bones, %zu notes / %zu unique) in %.2fs -> %.1f KB\n",
+        entries.size(), boneTable.size(), totalNotes, noteTable.size(), secs, json.size() / 1024.0);
     return entries.size();
 }
 

@@ -43,12 +43,18 @@ struct XSurfaceMesh {
     std::vector<uint16_t> indices;
 };
 
+struct XAnimNoteDef {
+    std::string name;
+    uint16_t frame = 0;
+};
+
 struct XAnimHeader {
     uint16_t frameCount = 0;
     uint16_t framerate = 30;
     bool looping = false;
     bool delta = false;
     std::vector<std::string> bones;
+    std::vector<XAnimNoteDef> notes;
     bool ok = false;
 };
 

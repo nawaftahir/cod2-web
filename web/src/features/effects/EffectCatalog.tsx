@@ -79,6 +79,7 @@ function CatalogRow(props: { item: EffectEntry }) {
     <button
       type="button"
       aria-current={activeEffect() === props.item ? 'true' : undefined}
+      title={`Play ${props.item.id}`}
       onClick={() => setSelectedEffectId(props.item.id)}
       class="flex w-full flex-col border-b border-border px-3 py-1.5 text-left hover:bg-bg-2 aria-[current]:bg-bg-3"
     >
@@ -127,6 +128,7 @@ export function EffectCatalog() {
             }}
             type="search"
             placeholder="Search effects (/)"
+            title="Search by name, or type:light, els>4, map:mp_toujane"
             value={effectSearchQuery()}
             onInput={(e) => setEffectSearchQuery(e.currentTarget.value)}
             class={`${FIELD} flex-1 pl-7`}
@@ -181,6 +183,7 @@ export function EffectCatalog() {
         <div class="grid grid-cols-2 gap-1.5">
           <select
             aria-label="Category"
+            title="Only effects of one folder"
             value={selectedEffectCategory()}
             onChange={(e) => setSelectedEffectCategory(Number(e.currentTarget.value))}
             class={FIELD}
@@ -196,6 +199,7 @@ export function EffectCatalog() {
           </select>
           <select
             aria-label="Theme"
+            title="Only effects of one theme"
             value={selectedEffectTheme()}
             onChange={(e) => setSelectedEffectTheme(Number(e.currentTarget.value))}
             class={FIELD}
@@ -213,6 +217,7 @@ export function EffectCatalog() {
           </select>
           <select
             aria-label="Element type"
+            title="Only effects with this kind of element"
             value={selectedElementBit()}
             onChange={(e) => setSelectedElementBit(Number(e.currentTarget.value))}
             class={FIELD}
@@ -224,6 +229,7 @@ export function EffectCatalog() {
           </select>
           <select
             aria-label="Sort"
+            title="Order of the list"
             value={effectSortBy()}
             onChange={(e) =>
               setEffectSortBy(SORTS.find((s) => s.id === e.currentTarget.value)?.id ?? 'name')

@@ -15,7 +15,8 @@ export function XAnimBar(props: {
   onSeek: (timeSec: number) => void;
   onSpeedChange: (speed: number) => void;
   onRootMotionChange: (enabled: boolean) => void;
-  onClearAnim: () => void;
+  onClearAnim?: () => void;
+  onOpenInAnims?: () => void;
 }) {
   const duration = () => animationLength(props.anim);
   const lastFrame = () => Math.max(0, props.anim.frameCount - 1);
@@ -92,14 +93,31 @@ export function XAnimBar(props: {
             <option value="2">2.0x</option>
           </select>
 
-          <button
-            type="button"
-            title="Stop the animation and go back to the default pose"
-            onClick={() => props.onClearAnim()}
-            class="h-7 rounded border border-border bg-bg-2 px-2.5 text-text-1 transition-[background-color,color] duration-150 hover:bg-bg-3 hover:text-text-0"
-          >
-            Bind pose
-          </button>
+          <Show when={props.onOpenInAnims}>
+            {(open) => (
+              <button
+                type="button"
+                title="Open this animation in the Animations page to test effects on notes"
+                onClick={() => open()()}
+                class="h-7 rounded border border-border bg-bg-2 px-2.5 text-text-1 transition-[background-color,color] duration-150 hover:bg-bg-3 hover:text-accent"
+              >
+                Open in Anims
+              </button>
+            )}
+          </Show>
+
+          <Show when={props.onClearAnim}>
+            {(clear) => (
+              <button
+                type="button"
+                title="Stop the animation and go back to the default pose"
+                onClick={() => clear()()}
+                class="h-7 rounded border border-border bg-bg-2 px-2.5 text-text-1 transition-[background-color,color] duration-150 hover:bg-bg-3 hover:text-text-0"
+              >
+                Bind pose
+              </button>
+            )}
+          </Show>
         </div>
       </div>
 
@@ -107,6 +125,8 @@ export function XAnimBar(props: {
         <div class="relative flex flex-1 items-center">
           <input
             type="range"
+            aria-label="Time"
+            title="Drag to any time of the animation"
             min="0"
             max={String(Math.max(0.001, duration()))}
             step={String(
@@ -144,6 +164,7 @@ export function XAnimBar(props: {
             {(note) => (
               <button
                 type="button"
+                title="Jump to this note"
                 onClick={() => props.onSeek(note.time * duration())}
                 class="rounded border border-border bg-bg-0 px-1.5 py-0.5 font-mono text-[11px] text-cyan transition-[border-color,color] duration-150 hover:border-cyan hover:text-text-0"
               >

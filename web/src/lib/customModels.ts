@@ -225,6 +225,13 @@ export async function indexCustomModelsFromVfs(
             const xa = parseXAnim(raw);
             const fps = xa.framerate > 0 ? xa.framerate : 30;
             const boneSet = new Set(xa.bones.map((b) => b.name.toLowerCase()));
+            const lastFrame = Math.max(0, xa.frameCount - 1);
+            const notes = xa.notes.map((n) => ({
+              name: n.name,
+              frame: Math.round(n.time * lastFrame),
+              time: n.time,
+            }));
+            const noteNamesLower = [...new Set(notes.map((n) => n.name.toLowerCase()))];
             return {
               id: c.id,
               frames: xa.frameCount,
@@ -234,6 +241,8 @@ export async function indexCustomModelsFromVfs(
               delta: xa.delta !== null,
               boneSet,
               boneCount: boneSet.size,
+              notes,
+              noteNamesLower,
               isCustom: true,
             };
           } catch {

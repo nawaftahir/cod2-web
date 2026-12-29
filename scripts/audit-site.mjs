@@ -84,6 +84,16 @@ function auditSidecar(filename, label) {
   );
 }
 
+/** A list from before the Animations page has no notes, and the page would not say so. */
+function auditAnimNotes() {
+  const path = join(assetsDir, 'manifests', 'xanims.json');
+  if (!existsSync(path)) return;
+  const { notes } = JSON.parse(readFileSync(path, 'utf8'));
+  if (Array.isArray(notes) && notes.length > 0) return;
+  console.error('[audit] FAIL: xanims.json has no notes. Export it again and run sync-r2.sh --go.');
+  failures++;
+}
+
 function auditEffectsManifest(filename, brotliBudgetKb) {
   const path = join(assetsDir, 'manifests', filename);
   if (!existsSync(path)) {
@@ -208,6 +218,7 @@ auditReport('textures-report.json');
 auditSplitGrid('models-grid.json', 2, 'models');
 auditSidecar('models-refs.json', 'model reverse-refs');
 auditSidecar('xanims.json', 'xanims index');
+auditAnimNotes();
 auditReport('models-report.json');
 
 auditEffectsManifest('effects.json', EFFECTS_MANIFEST_BROTLI_BUDGET_KB);

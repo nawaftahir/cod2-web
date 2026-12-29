@@ -387,10 +387,36 @@ XAnimHeader parseXAnimHeader(const std::vector<uint8_t>& bytes) {
 
     if (boneCount > 0 && boneCount <= 512) {
         size_t bitBytes = ((static_cast<size_t>(boneCount) - 1) >> 3) + 1;
-        r.skip(bitBytes * 2); // negateBits + simpleBits
+        r.skip(bitBytes); // negateBits
+        std::vector<uint8_t> simpleBits;
+        if (r.pos + bitBytes <= bytes.size()) {
+            simpleBits.assign(bytes.begin() + static_cast<std::ptrdiff_t>(r.pos),
+                              bytes.begin() + static_cast<std::ptrdiff_t>(r.pos + bitBytes));
+        }
+        r.skip(bitBytes); // simpleBits
         out.bones.reserve(boneCount);
         for (uint16_t i = 0; i < boneCount; ++i) {
             out.bones.push_back(r.cstr());
+        }
+        if (!r.err && simpleBits.size() == bitBytes) {
+            for (uint16_t i = 0; i < boneCount; ++i) {
+                bool simple = ((simpleBits[i >> 3] >> (i & 7)) & 1) != 0;
+                skipKeys(simple ? 2 : 6); // quat keys (simple z i16, or 3 * i16)
+                skipKeys(12);             // vec3 keys (3 * f32)
+            }
+        }
+    }
+
+    if (!r.err && r.pos < bytes.size()) {
+        uint8_t noteCount = r.u8();
+        out.notes.reserve(noteCount);
+        for (uint8_t i = 0; i < noteCount && !r.err; ++i) {
+            XAnimNoteDef n;
+            n.name = r.cstr();
+            n.frame = r.u16();
+            if (!r.err && !n.name.empty()) {
+                out.notes.push_back(std::move(n));
+            }
         }
     }
 

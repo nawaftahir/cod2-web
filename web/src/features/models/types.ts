@@ -51,7 +51,10 @@ export interface RawModelsRefsManifest {
   readonly refs: Record<string, ModelRefData>;
 }
 
-// Tuple stored in manifests/xanims.json (v2): [id, frames, fps, looping, delta, [boneIdx...]]
+// Tuple stored in manifests/xanims.json (v2):
+// [id, frames, fps, looping, delta, [boneIdx...], [[noteIdx, frame], ...]?]
+export type RawXAnimNoteTuple = readonly [noteIdx: number, frame: number];
+
 export type RawXAnimTuple = readonly [
   id: string,
   frames: number,
@@ -59,11 +62,13 @@ export type RawXAnimTuple = readonly [
   looping: number,
   delta: number,
   bones: readonly number[],
+  notes?: readonly RawXAnimNoteTuple[],
 ];
 
 export interface RawXAnimsManifest {
   readonly version: number;
   readonly bones: readonly string[];
+  readonly notes?: readonly string[];
   readonly items: readonly RawXAnimTuple[];
 }
 
@@ -107,6 +112,13 @@ export interface ModelEntry {
   readonly customRefs?: ModelRefData;
 }
 
+export interface XAnimNoteEntry {
+  readonly name: string;
+  readonly frame: number;
+  /** Normalized 0..1 position matching `XAnimNote.time`. */
+  readonly time: number;
+}
+
 export interface XAnimIndexEntry {
   readonly id: string;
   readonly frames: number;
@@ -116,6 +128,8 @@ export interface XAnimIndexEntry {
   readonly delta: boolean;
   readonly boneSet: ReadonlySet<string>;
   readonly boneCount: number;
+  readonly notes: readonly XAnimNoteEntry[];
+  readonly noteNamesLower: readonly string[];
   readonly isCustom?: boolean;
 }
 
