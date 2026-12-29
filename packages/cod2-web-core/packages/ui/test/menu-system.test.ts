@@ -105,3 +105,12 @@ test('blurWorld: the menus painted while the UI has the keys blur the world by t
     ui.catcher = false;
     assert.equal(ui.menuBlurRadius, 0);
 });
+
+test('two scripts for one key: the last one runs (ItemParse_execKey puts it first in the list)', async () => {
+    const ui = await menuSystem();
+    await ui.load('two.menu', false, { 'two.menu': '{ menuDef { name "two" execKey "x" { setdvar a "first" } execKey "x" { setdvar a "last" } } }' });
+    ui.catcher = true;
+    ui.openMenu('two');
+    ui.keyEvent('x'.charCodeAt(0), true);
+    assert.equal(ui.dvars.get('a'), 'last');
+});

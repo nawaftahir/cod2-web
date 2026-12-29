@@ -102,8 +102,8 @@ export interface ItemDef extends WindowDef {
      * item's alignment); text items are hit tested on it (`Item_CorrectedTextRect`).
      */
     textRect: MenuRect | null;
-    /** `dvarStrList` / `dvarFloatList` of multi items: label and value. */
-    multi: { label: string; value: string }[] | null;
+    /** `dvarStrList` (text values) / `dvarFloatList` (number values) of multi items. */
+    multi: { label: string; value: string | number }[] | null;
     dvarEnumList: string | null;
     dvarFloat: { dvar: string; default: number; min: number; max: number } | null;
     focusSound: string | null;
@@ -236,7 +236,7 @@ class Reader {
         const rect: MenuRect = { x: this.number(), y: this.number(), w: this.number(), h: this.number(), horizontal: 0, vertical: 0 };
         if (this.atNumber()) {
             rect.horizontal = this.number();
-            rect.vertical = this.number();
+            rect.vertical = this.atNumber() ? this.number() : 0;
         }
         return rect;
     }
@@ -356,7 +356,8 @@ function parseItem(r: Reader): ItemDef {
             case 'origin': item.origin = [r.number(), r.number()]; break;
             case 'type': item.type = r.number(); break;
             case 'decoration': item.decoration = true; break;
-            case 'notselectable': case 'noscrollbars': case 'maxcharsgotonext': case 'horizontalscroll': case 'textsavegame': break;
+            case 'notselectable': case 'maxcharsgotonext': case 'textsavegame': break;
+            case 'noscrollbars': case 'horizontalscroll': item.extra[key] = '1'; break;
             case 'autowrapped': item.autoWrapped = true; break;
             case 'wrapped': item.wrapped = true; break;
             case 'textalign': item.textAlign = r.number(); break;
@@ -399,7 +400,7 @@ function parseItem(r: Reader): ItemDef {
                 item.multi = [];
                 for (let t = r.next(); t.text !== '}'; t = r.next()) {
                     if (t.text !== ';' && t.text !== ',') {
-                        item.multi.push({ label: t.text, value: String(r.number()) });
+                        item.multi.push({ label: t.text, value: r.number() });
                     }
                 }
                 break;

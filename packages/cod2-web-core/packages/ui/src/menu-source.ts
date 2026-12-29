@@ -15,6 +15,8 @@ export interface Token {
     line: number;
     /** White space (or a comment) comes before it on its line. */
     spaced: boolean;
+    /** Where the function-like macro it comes from is used (`file` / `line` are in the macro then). */
+    use?: { file: string; line: number };
 }
 
 export class MenuSourceError extends Error {
@@ -42,10 +44,10 @@ export function tokenize(text: string, file: string): Token[] {
         } else if (c === ' ' || c === '\t' || c === '\r') {
             spaced = true;
             i++;
-        } else if (c === '\\' && (text[i + 1] === '\n' || (text[i + 1] === '\r' && text[i + 2] === '\n'))) {
-            // Line continuation
+        } else if (c === '\\' && /^[ \t\r]*\n/.test(text.slice(i + 1, i + 65))) {
+            // Line continuation, also with spaces after it (a token of its own for the game)
             spaced = true;
-            i += text[i + 1] === '\n' ? 2 : 3;
+            i = text.indexOf('\n', i) + 1;
             line++;
         } else if (c === '/' && text[i + 1] === '/') {
             while (i < text.length && text[i] !== '\n') {
@@ -67,7 +69,7 @@ export function tokenize(text: string, file: string): Token[] {
             while (i < text.length && text[i] !== '"') {
                 if (text[i] === '\\' && i + 1 < text.length) {
                     const n = text[i + 1];
-                    s += n === 'n' ? '\n' : n === 't' ? '\t' : n === '"' ? '"' : n === '\\' ? '\\' : `\\${n}`;
+                    s += n === 'n' ? '\n' : n === 't' ? '\t' : n === 'r' ? '\r' : n === '"' ? '"' : n === '\\' ? '\\' : `\\${n}`;
                     i += 2;
                     continue;
                 }
@@ -264,7 +266,8 @@ async function processFile(path: string, defines: Map<string, Define>, output: T
             if (tokens[k]?.text === '(') {
                 const { args, end } = readArguments(tokens, k);
                 i = end;
-                output.push(...expand(substitute(define, args), defines, new Set([t.text])));
+                const use = { file: t.file, line: t.line };
+                output.push(...expand(substitute(define, args), defines, new Set([t.text])).map((b) => ({ ...b, use })));
                 continue;
             }
         }

@@ -57,6 +57,11 @@ describe('route registry and aliases', () => {
       matchedPath: '/weapons',
       inlineAssetId: 'mp/kar98k_mp',
     });
+    expect(resolveFeaturePath('/menus/team_americangerman', false)).toEqual({
+      feature: 'menus',
+      matchedPath: '/menus',
+      inlineAssetId: 'team_americangerman',
+    });
     expect(resolveFeaturePath('/demos', true).feature).toBe('demo');
     expect(resolveFeaturePath('/mvm', true).feature).toBe('studio');
   });

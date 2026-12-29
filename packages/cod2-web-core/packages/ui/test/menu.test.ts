@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ItemType, MenuSourceError, parseMenuFile, preprocess, tokenize, type PreprocessOptions } from '@cod2-web/ui';
+import { autoWrap, ItemType, MenuPainter, MenuSourceError, parseMenuFile, preprocess, tokenize, type PreprocessOptions } from '@cod2-web/ui';
 
 /** Preprocesses `main.menu` of an in-memory folder. */
 async function pre(files: Record<string, string>, options: Partial<PreprocessOptions> = {}): Promise<string[]> {
@@ -167,7 +167,7 @@ test('a menuDef with window keys, scripts as text, an item with alignment and dv
 test('ItemParse_dvarFloatList: a label then a float whose minus sign is a token of its own', async () => {
     const { menus } = await parseMenus('menuDef { itemDef { dvarFloatList { "@MENU_ALL" -1 "@MENU_NONE" 0, "Half" .5 } dvarFloat "s" 0.5 -1 1 } }');
     const item = menus[0].items[0];
-    assert.deepEqual(item.multi, [{ label: '@MENU_ALL', value: '-1' }, { label: '@MENU_NONE', value: '0' }, { label: 'Half', value: '0.5' }]);
+    assert.deepEqual(item.multi, [{ label: '@MENU_ALL', value: -1 }, { label: '@MENU_NONE', value: 0 }, { label: 'Half', value: 0.5 }]);
     assert.deepEqual(item.dvarFloat, { dvar: 's', default: 0.5, min: -1, max: 1 });
 });
 
@@ -185,4 +185,63 @@ test('a menu list: loadMenu files and assetGlobalDef values (a value is the rest
 test('errors name the file and line: a bad number, an unexpected end', async () => {
     await assert.rejects(parseMenus('menuDef {\n  rect 0 0 wide 10\n}'), /main\.menu:2: expected number but found wide/);
     await assert.rejects(parseMenus('menuDef { name "x"'), /unexpected end of file/);
+});
+
+test('auto wrapped text: lines of about the same width, the first word past the wanted width ends a line, \\n always breaks (Item_Text_AutoWrapped_Paint)', () => {
+    // Every character 10 units wide
+    const wrap = (text: string, maxWidth: number) => autoWrap(text, maxWidth, (s) => s.length * 10).map((l) => l.text);
+    assert.deepEqual(wrap('one two', 100), ['one two']);
+    // 230 units in 200: two lines wanted, 115 each
+    assert.deepEqual(wrap('aaaa bbbb cccc dddd eee', 200), ['aaaa bbbb cccc', 'dddd eee']);
+    assert.deepEqual(wrap('one\ntwo', 100), ['one', 'two']);
+    assert.deepEqual(wrap('', 100), ['']);
+});
+
+test('the tokens of a function-like macro know where it is used', async () => {
+    const tokens = await preprocess('a.menu', { readFile: async (p) => p === 'a.menu' ? '#include "m.h"\n\nROW( 5 )\nplain' : '#define ROW(x) \\\n rect x' });
+    assert.deepEqual(tokens.map((t) => [t.text, t.file, t.line, t.use]), [
+        ['rect', 'm.h', 2, { file: 'a.menu', line: 3 }], ['5', 'a.menu', 3, { file: 'a.menu', line: 3 }], ['plain', 'a.menu', 4, undefined],
+    ]);
+});
+
+test('settings: the value 8 units after its label, an edit field without a label after its own width, Center2 counts the width twice', async () => {
+    const { menus } = await parseMenus(`{ menuDef { name m visible 1
+        itemDef { type 11 text "Label" dvar d textalignx 5 visible 1 }
+        itemDef { type 4 text "" dvar d textalign 3 textalignx 2 visible 1 }
+        itemDef { type 4 text "Name" dvar d textalignx 5 visible 1 }
+        itemDef { type 4 text "Name" dvar d textalign 1 textalignx 100 visible 1 }
+        itemDef { type 17 text "F" dvar d visible 1 }
+        itemDef { type 12 text "M" dvar d visible 1 } } }`);
+    const drawn: [string, number][] = [];
+    class Painter extends MenuPainter {
+        override textWidth(text: string): number { return text.length * 10; }
+        override drawText(text: string, _font: unknown, x: number): void { drawn.push([text, x]); }
+    }
+    const assets = { font: () => ({}), material: () => ({}) } as unknown as ConstructorParameters<typeof MenuPainter>[0];
+    const none = {} as unknown as ConstructorParameters<typeof MenuPainter>[2] & ConstructorParameters<typeof MenuPainter>[1];
+    new Painter(assets, none, none, { dvar: () => '1' }).paintMenu(menus[0]);
+    assert.deepEqual(drawn, [
+        ['Label', 5], ['EXE_YES', 63], ['1', 2], ['Name', 5], ['1', 53], ['Name', 75], ['1', 108], ['F', 0], ['1.00', 18],
+        ['M', 0], ['<dvarStrList or dvarFloatList not set>', 18],
+    ]);
+});
+
+test('multi: a string list compares text, a float list numbers with an unset dvar as 0 (Item_Multi_GetText)', async () => {
+    const { menus } = await parseMenus(`{ menuDef { name m visible 1
+        itemDef { type 12 dvar d dvarStrList { "Off"; "0"; "On"; "1" } visible 1 }
+        itemDef { type 12 dvar d dvarFloatList { "Zero" 0 "One" 1 } visible 1 } } }`);
+    const shown = (value: string): string[] => {
+        const drawn: string[] = [];
+        class Painter extends MenuPainter {
+            override textWidth(): number { return 0; }
+            override drawText(text: string): void { drawn.push(text); }
+        }
+        const assets = { font: () => ({}), material: () => ({}) } as unknown as ConstructorParameters<typeof MenuPainter>[0];
+        const none = {} as unknown as ConstructorParameters<typeof MenuPainter>[2] & ConstructorParameters<typeof MenuPainter>[1];
+        new Painter(assets, none, none, { dvar: () => value }).paintMenu(menus[0]);
+        return drawn;
+    };
+    assert.deepEqual(shown('1'), ['On', 'One']);
+    assert.deepEqual(shown('1.0'), ['', 'One']);
+    assert.deepEqual(shown(''), ['', 'Zero']);
 });

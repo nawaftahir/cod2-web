@@ -2,7 +2,7 @@ import type { GameFileSystem } from '@cod2-web/vfs';
 import { UiAssets } from './assets.js';
 import { ItemType, parseMenuFile, WindowStyle, type ItemDef, type MenuDef, type MenuRect } from './menu.js';
 import { preprocess } from './menu-source.js';
-import { MenuPainter, type MenuContext } from './menu-runtime.js';
+import { EDIT_FIELD_TYPES, MenuPainter, type MenuContext } from './menu-runtime.js';
 import { Key } from './keys.js';
 import { Localization } from './localization.js';
 import { HorizontalAlign, ScreenPlacement, VerticalAlign } from './placement.js';
@@ -93,8 +93,6 @@ export enum UiMenuCommand {
 
 /** `MAX_OPEN_MENUS`: the size of the menu stack. */
 const MAX_OPEN_MENUS = 16;
-/** Item types that edit text when activated (`Item_IsEditFieldDef`). */
-const EDIT_FIELD_TYPES = new Set([ItemType.EditField, ItemType.NumericField, ItemType.ValidFileField, ItemType.DecimalField, ItemType.UpperEditField]);
 
 /** `String_Parse` over a script: words and quoted strings (a `;` is its own word). */
 class ScriptReader {
@@ -754,14 +752,15 @@ export class MenuSystem implements MenuContext {
      * are decorations. True when one ran.
      */
     private checkOnKey(menu: MenuDef, key: number): boolean {
-        const own = menu.execKeys.find((k) => k.key === key);
+        // ItemParse_execKey puts a key before the others of its menu: the last one of a key runs
+        const own = [...menu.execKeys].reverse().find((k) => k.key === key);
         if (own) {
             this.runScript(menu, null, own.script);
             return true;
         }
         for (const item of menu.items) {
             if (item.visible && (item.focused || item.decoration) && !this.painter.disabledViaDvar(item)) {
-                const k = item.execKeys.find((e) => e.key === key);
+                const k = [...item.execKeys].reverse().find((e) => e.key === key);
                 if (k) {
                     this.runScript(menu, null, k.script);
                     return true;

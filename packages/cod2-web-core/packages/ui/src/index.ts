@@ -14,7 +14,7 @@ export { tokenize, preprocess, MenuSourceError } from './menu-source.js';
 export type { Token, TokenKind, PreprocessOptions } from './menu-source.js';
 export { parseMenuFile, MENU_CONSTANTS, ItemType, WindowStyle, WindowBorder, ItemAlign } from './menu.js';
 export type { MenuDef, ItemDef, WindowDef, MenuRect, MenuFile, ParseMenuOptions, ExecKey } from './menu.js';
-export { DEFAULT_FONT_SIZES, MenuPainter } from './menu-runtime.js';
+export { autoWrap, DEFAULT_FONT_SIZES, MenuPainter } from './menu-runtime.js';
 export type { FontSizes, MenuContext, UiFonts } from './menu-runtime.js';
 export { MenuSystem, DvarStore, UiMenuCommand } from './menu-system.js';
 export { Key, MAX_KEYS, keyStringToKeynum, keynumToString } from './keys.js';

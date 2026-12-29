@@ -7,6 +7,7 @@ export type FeatureId =
   | 'anims'
   | 'sounds'
   | 'weapons'
+  | 'menus'
   | 'demo'
   | 'studio';
 
@@ -66,6 +67,14 @@ export const FEATURES: readonly FeatureDef[] = [
     aliases: [],
     label: 'Weapons',
     description: 'Weapon files: damage, fire rate, reload, compare, and edit',
+    enabled: true,
+  },
+  {
+    id: 'menus',
+    path: '/menus',
+    aliases: ['/menu'],
+    label: 'Menus',
+    description: 'Menu files drawn like in the game, with a live editor and checks',
     enabled: true,
   },
   {

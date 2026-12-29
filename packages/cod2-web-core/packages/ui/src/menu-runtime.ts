@@ -21,6 +21,9 @@ export interface MenuContext {
     loadBarFraction?(): number;
 }
 
+/** Item types that edit text when activated (`Item_IsEditFieldDef`). */
+export const EDIT_FIELD_TYPES = new Set([ItemType.EditField, ItemType.NumericField, ItemType.ValidFileField, ItemType.DecimalField, ItemType.UpperEditField]);
+
 /** The fonts the UI registers (`UI_AssetCache`). */
 export interface UiFonts {
     big: UiFont;
@@ -248,11 +251,22 @@ export class MenuPainter {
             case ItemType.OwnerDraw:
                 this.context.ownerDraw?.(item, rect, this);
                 break;
-            case ItemType.Model:
             case ItemType.ListBox:
+                this.paintListBox(item, rect);
                 break;
-            default:
+            case ItemType.Slider:
+                this.paintSlider(menu, item, rect);
+                break;
+            case ItemType.Text:
+            case ItemType.Button:
                 this.paintItemText(menu, item, rect);
+                break;
+            default: {
+                const value = this.itemValue(item);
+                if (value !== null) {
+                    this.paintSetting(menu, item, rect, value);
+                }
+            }
         }
     }
 
@@ -324,25 +338,78 @@ export class MenuPainter {
         return text;
     }
 
-    /** Value shown after the label of setting items (multi, yes / no, slider, edit fields). */
+    /** The value of a setting item (yes / no, multi, edit fields, enum, bind), null for the other types. */
     private itemValue(item: ItemDef): string | null {
-        if (!item.dvar) {
-            return null;
-        }
-        const value = this.context.dvar(item.dvar) ?? '';
+        const value = (item.dvar && this.context.dvar(item.dvar)) || '';
+        const localized = (ref: string): string => this.context.localize?.(ref) ?? ref;
         switch (item.type) {
             case ItemType.YesNo:
-                return Number(value) ? 'Yes' : 'No';
+                return localized(parseFloat(value) ? 'EXE_YES' : 'EXE_NO');
             case ItemType.Multi: {
-                const entry = item.multi?.find((m) => m.value.toLowerCase() === value.toLowerCase() || (Number(m.value) === Number(value) && value !== ''));
+                if (!item.multi) {
+                    return '<dvarStrList or dvarFloatList not set>';
+                }
+                const entry = item.multi.find((m) => typeof m.value === 'number' ? m.value === (parseFloat(value) || 0) : m.value.toLowerCase() === value.toLowerCase());
                 const label = entry?.label ?? '';
-                return label.startsWith('@') ? this.context.localize?.(label.slice(1)) ?? label.slice(1) : label;
+                return label.startsWith('@') ? localized(label.slice(1)) : label;
             }
-            case ItemType.EditField: case ItemType.NumericField: case ItemType.DecimalField: case ItemType.UpperEditField:
-            case ItemType.ValidFileField: case ItemType.Slider: case ItemType.Bind: case ItemType.DvarEnum:
+            case ItemType.Bind:
+                // The dvar of a bind item is its command: the context gives the name of its key
+                return item.text === null ? 'FIXME' : value || localized('KEY_UNBOUND');
+            case ItemType.DecimalField:
+                return value && (parseFloat(value) || 0).toFixed(2);
+            case ItemType.EditField: case ItemType.NumericField: case ItemType.UpperEditField:
+            case ItemType.ValidFileField: case ItemType.DvarEnum:
                 return value;
             default:
                 return null;
+        }
+    }
+
+    /** The color of a setting item's value: the menu's focus color, pulsing, with the focus (the label may be disabled). */
+    private valueColor(menu: MenuDef, item: ItemDef): Color {
+        return item.focused ? this.itemTextColor(menu, item) : item.foreColor;
+    }
+
+    /** `Item_YesNo_Paint`, `Item_List_Paint`, `Item_TextField_Paint`, `Item_Bind_Paint`: the label, the value 8 units after it. */
+    private paintSetting(menu: MenuDef, item: ItemDef, rect: MenuRect, value: string): void {
+        const field = EDIT_FIELD_TYPES.has(item.type);
+        // A field without a label paints its value as the label too
+        const label = item.text || field ? this.paintItemText(menu, item, rect) : null;
+        const font = this.font(item.textFont, item.textScale);
+        const again = field && (item.textAlign === ItemAlign.Center || item.textAlign === ItemAlign.Center2);
+        const t = item.textRect = (again ? null : label) ?? this.textExtents(item, value, font, rect);
+        this.drawText(value, font, t.x + (label || field ? t.w + (item.text ? 8 : 0) : 0), t.y, rect.horizontal, rect.vertical, item.textScale,
+            this.valueColor(menu, item), item.textStyle, field || item.type === ItemType.Bind ? item.maxPaintChars : 0);
+    }
+
+    /** `Item_Slider_Paint` / `Item_Slider_ThumbPosition`: the label, the bar and the thumb at the dvar's place between its limits. */
+    private paintSlider(menu: MenuDef, item: ItemDef, rect: MenuRect): void {
+        const label = item.text ? this.paintItemText(menu, item, rect) : null;
+        const x = label ? label.x + label.w + 8 : rect.x;
+        const color = this.valueColor(menu, item);
+        this.drawPic('ui/assets/slider2.tga', x, rect.y, 96, 16, rect.horizontal, rect.vertical, color);
+        const { min, max } = item.dvarFloat ?? { min: 0, max: 1 };
+        const value = Math.min(max, Math.max(min, parseFloat((item.dvar && this.context.dvar(item.dvar)) || '') || 0));
+        this.drawPic('ui/assets/sliderbutt_1', x + 6 + (max > min ? (value - min) / (max - min) : 0) * 84 - 5, rect.y - 2, 10, 20, rect.horizontal, rect.vertical, color);
+    }
+
+    /** `Item_ListBox_Paint` of a list without entries (the game's feeders are not here): its scroll bar. */
+    private paintListBox(item: ItemDef, r: MenuRect): void {
+        const pic = (name: string, x: number, y: number, w: number, h: number): void =>
+            this.drawPic(`ui/assets/scrollbar${name}.tga`, x, y, w, h, r.horizontal, r.vertical);
+        if (item.extra.horizontalscroll) {
+            const y = r.y + r.h - 17;
+            pic('_arrow_left', r.x + 1, y, 16, 16);
+            pic('', r.x + 16, y, r.w - 31, 16);
+            pic('_arrow_right', r.x + r.w - 17, y, 16, 16);
+            pic('_thumb', Math.min(r.x + 17, r.x + r.w - 34), y, 16, 16);
+        } else if (!item.extra.noscrollbars) {
+            const x = r.x + r.w - 17;
+            pic('_arrow_up_a', x, r.y + 1, 16, 16);
+            pic('', x, r.y + 16, 16, r.h - 31);
+            pic('_arrow_dwn_a', x, r.y + r.h - 17, 16, 16);
+            pic('_thumb', x, Math.min(r.y + 17, r.y + r.h - 34), 16, 16);
         }
     }
 
@@ -376,71 +443,90 @@ export class MenuPainter {
         return f.map((v) => Math.min(1, Math.max(0, v * 0.8 + (v - v * 0.8) * t))) as Color;
     }
 
-    /** `Item_Text_Paint` with `Item_SetTextExtents` and `Item_TextColor`. */
-    paintItemText(menu: MenuDef, item: ItemDef, rect: MenuRect): void {
-        // Text items without text show their dvar; setting items always have a label
-        const label = item.text === null && item.type !== ItemType.Text && item.type !== ItemType.Button ? '' : this.itemText(item);
-        const value = this.itemValue(item);
-        const text = value !== null ? `${label} ${value}`.trim() : label;
-        if (!text) {
-            return;
-        }
-        const font = this.font(item.textFont, item.textScale);
-        let color = this.itemTextColor(menu, item);
-        if (this.disabledViaDvar(item)) {
-            color = menu.disableColor;
-        }
-        const width = this.textWidth(text, font, item.textScale);
+    /** `Item_SetTextExtents`: where the text of an item is (`y` its baseline) and its size. */
+    private textExtents(item: ItemDef, text: string, font: UiFont, rect: MenuRect): MenuRect {
+        const w = Math.trunc(this.textWidth(text, font, item.textScale));
         let x = item.textAlignX;
         if (item.textAlign === ItemAlign.Right) {
-            x -= width;
-        } else if (item.textAlign === ItemAlign.Center || item.textAlign === ItemAlign.Center2) {
-            x -= Math.trunc(width) >> 1;
+            x -= w;
+        } else if (item.textAlign === ItemAlign.Center) {
+            // An edit field is centered with its value
+            const value = EDIT_FIELD_TYPES.has(item.type) && item.dvar ? this.context.dvar(item.dvar) ?? '' : '';
+            x -= (w + Math.trunc(this.textWidth(value, font, item.textScale))) >> 1;
+        } else if (item.textAlign === ItemAlign.Center2) {
+            // The game counts the width twice
+            x -= w;
         }
-        let y = item.textAlignY;
-        if (item.border) {
-            x += item.borderSize;
-            y += item.borderSize;
-        }
-        x += rect.x;
-        y += rect.y;
-        item.textRect = { x, y, w: width, h: this.textHeight(font, item.textScale), horizontal: rect.horizontal, vertical: rect.vertical };
-        if (item.autoWrapped || item.wrapped) {
-            this.paintWrapped(item, text, font, rect, y, color);
-            return;
-        }
-        this.drawText(text, font, x, y, rect.horizontal, rect.vertical, item.textScale, color, item.textStyle, item.maxPaintChars);
+        const border = item.border ? item.borderSize : 0;
+        return {
+            x: rect.x + border + x, y: rect.y + border + item.textAlignY, w, h: Math.trunc(this.textHeight(font, item.textScale)),
+            horizontal: rect.horizontal, vertical: rect.vertical,
+        };
     }
 
-    /** Auto wrapped text: words broken into lines that fit the rect; `\n` always breaks. */
-    private paintWrapped(item: ItemDef, text: string, font: UiFont, rect: MenuRect, y: number, color: Color): void {
-        const lineHeight = this.textHeight(font, item.textScale);
-        const maxWidth = rect.w > 0 ? rect.w : Infinity;
-        const lines: string[] = [];
-        for (const paragraph of text.split('\n')) {
-            let line = '';
-            for (const word of paragraph.split(' ')) {
-                const next = line ? `${line} ${word}` : word;
-                if (line && item.autoWrapped && this.textWidth(next, font, item.textScale) > maxWidth) {
-                    lines.push(line);
-                    line = word;
-                } else {
-                    line = next;
-                }
-            }
-            lines.push(line);
+    /** `Item_Text_Paint`: the text of an item, or the value of its dvar without one. Returns where it is, null for no text. */
+    paintItemText(menu: MenuDef, item: ItemDef, rect: MenuRect): MenuRect | null {
+        const text = this.itemText(item);
+        if (!text) {
+            return null;
         }
-        // Item_Text_AutoWrapped_Paint: each line aligned at the text x (right: ends there, center: centered on it)
-        const base = rect.x + item.textAlignX + (item.border ? item.borderSize : 0);
-        lines.forEach((line, i) => {
-            const w = this.textWidth(line, font, item.textScale);
-            let lx = base;
-            if (item.textAlign === ItemAlign.Right) {
-                lx = base - w;
-            } else if (item.textAlign === ItemAlign.Center || item.textAlign === ItemAlign.Center2) {
-                lx = base - w / 2;
+        const font = this.font(item.textFont, item.textScale);
+        const color = this.itemTextColor(menu, item);
+        const t = this.textExtents(item, text, font, rect);
+        item.textRect = t;
+        const shown = this.disabledViaDvar(item) ? menu.disableColor : color;
+        const line = (s: string, x: number, y: number): void => this.drawText(s, font, x, y, rect.horizontal, rect.vertical, item.textScale, shown, item.textStyle);
+        const width = (s: string): number => Math.trunc(this.textWidth(s, font, item.textScale));
+        if (item.wrapped) {
+            // Item_Text_Wrapped_Paint
+            text.split('\r').forEach((s, i) => {
+                const free = item.textAlign === ItemAlign.Center ? 0.5 : item.textAlign === ItemAlign.Right ? 1 : 0;
+                line(s, t.x + (t.w - width(s)) * free, t.y + i * (t.h + 5));
+            });
+        } else if (item.autoWrapped) {
+            // Item_Text_AutoWrapped_Paint
+            const x = rect.x + (item.border ? item.borderSize : 0) + item.textAlignX;
+            autoWrap(text, rect.w, width).forEach((l, i) => {
+                const left = item.textAlign === ItemAlign.Center ? l.width >> 1 : item.textAlign === ItemAlign.Right ? l.width : 0;
+                line(l.text, x - left, t.y + i * (t.h + (t.h < 16 ? 1 : 4)));
+            });
+        } else {
+            line(text, t.x, t.y);
+        }
+        return t;
+    }
+}
+
+/**
+ * The lines of `Item_Text_AutoWrapped_Paint`: text wider than the item is cut at white space into lines of about the
+ * same width; `\n` always breaks. `width` is the one the game aligns the line with (measured one character early).
+ */
+export function autoWrap(text: string, maxWidth: number, width: (text: string) => number): { text: string; width: number }[] {
+    let current = width(text);
+    const target = maxWidth !== 0 && current > maxWidth ? Math.trunc(current / Math.ceil(current / maxWidth)) : Math.trunc(maxWidth);
+    const lines: { text: string; width: number }[] = [];
+    let line = '';
+    let cut = 0, cutWidth = 0, next = 0;
+    for (let i = 0; ;) {
+        const c = text[i] ?? '';
+        const end = c === '';
+        if (end || c === ' ' || c === '\t' || c === '\n') {
+            cut = line.length;
+            cutWidth = current;
+            next = i + 1;
+        }
+        current = width(line);
+        if (end || c === '\n' || (cut && current > maxWidth) || (c === ' ' && current > target)) {
+            lines.push({ text: line.slice(0, cut), width: cutWidth });
+            if (end) {
+                return lines;
             }
-            this.drawText(line, font, lx, y + i * lineHeight, rect.horizontal, rect.vertical, item.textScale, color, item.textStyle);
-        });
+            i = next;
+            line = '';
+            cut = cutWidth = 0;
+            continue;
+        }
+        line += c === '\r' ? ' ' : c;
+        i++;
     }
 }

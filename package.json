@@ -1,6 +1,6 @@
 {
   "name": "cod2-web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Call of Duty 2 Web Studio: IWI Texture Gallery, XModel 3D Studio, FX Effects Studio, and Demo Viewer.",
