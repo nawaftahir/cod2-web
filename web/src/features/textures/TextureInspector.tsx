@@ -1,7 +1,7 @@
 import { Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 import { Portal } from '@solidjs/web';
 import { triggerDownload } from '../../lib/dds';
-import { readGameFile, vfsRevision } from '../../lib/sources';
+import { readGameFile, vfsError, vfsRevision } from '../../lib/sources';
 import { IconChevronLeft, IconChevronRight, IconClose } from '../../components/Icons';
 import { refsLoaded, textureRefs, texturesByMaterial } from './store';
 import type { CubeFacesData } from './CubePreview3D';
@@ -66,6 +66,8 @@ export default function TextureInspector(props: {
   onSelectId: (id: string | null) => void;
 }) {
   const [loadState, setLoadState] = createSignal<'loading' | 'ready' | 'fallback'>('loading');
+  const [loadError, setLoadError] = createSignal('');
+  const [attempt, setAttempt] = createSignal(0);
   const [rawBytes, setRawBytes] = createSignal<Uint8Array | null>(null);
   const [mipSizes, setMipSizes] = createSignal<readonly { width: number; height: number }[]>([]);
   const [facesCount, setFacesCount] = createSignal<number>(1);
@@ -166,7 +168,7 @@ export default function TextureInspector(props: {
 
   let loadGen = 0;
   createEffect(
-    () => ({ file: props.entry.file, rev: vfsRevision() }),
+    () => ({ file: props.entry.file, rev: vfsRevision(), attempt: attempt() }),
     ({ file }) => {
       const gen = ++loadGen;
       setLoadState('loading');
@@ -182,6 +184,7 @@ export default function TextureInspector(props: {
           const bytes = await readGameFile(file);
           if (gen !== loadGen) return;
           if (!bytes) {
+            setLoadError(vfsError() ?? `${file} is not in the game files.`);
             setLoadState('fallback');
             return;
           }
@@ -192,8 +195,10 @@ export default function TextureInspector(props: {
           setMipSizes(res.mipSizes);
           setFacesCount(res.faces);
           setLoadState('ready');
-        } catch {
-          if (gen === loadGen) setLoadState('fallback');
+        } catch (err) {
+          if (gen !== loadGen) return;
+          setLoadError(err instanceof Error ? err.message : String(err));
+          setLoadState('fallback');
         }
       })();
     },
@@ -406,6 +411,8 @@ export default function TextureInspector(props: {
             <TextureStage
               entry={props.entry}
               loadState={loadState()}
+              loadError={loadError()}
+              onRetry={() => setAttempt((n) => n + 1)}
               surface={surface()}
               mipSizes={mipSizes()}
               mipLevel={mipLevel()}

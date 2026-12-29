@@ -1,6 +1,6 @@
 import { For, Show, createEffect, createSignal } from 'solid-js';
 import { navigateTo } from '../../app/registry';
-import type { SurfaceDetail } from './ModelViewport';
+import type { SurfaceDetail } from './modelBuild';
 
 export function MaterialsPanel(props: {
   lodIndex: number;

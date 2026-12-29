@@ -17,6 +17,9 @@ import type {
 
 export type ManifestStatus = 'idle' | 'loading' | 'ready' | 'error';
 
+const MANIFEST_VERSION = 2;
+const ASSET_BASE = ASSET_BASE_URL.replace(/\/+$/, '');
+
 const [manifestStatus, setManifestStatus] = createSignal<ManifestStatus>('idle');
 const [manifestError, setManifestError] = createSignal<string | null>(null);
 const [stockTextures, setStockTextures] = createSignal<readonly TextureEntry[]>([]);
@@ -250,6 +253,20 @@ export const filteredTextures = createMemo<readonly TextureEntry[]>(() => {
   return out;
 });
 
+/** Changes when the search, filters or sort change. */
+export const textureListKey = createMemo<string>(() =>
+  JSON.stringify([
+    searchQuery(),
+    selectedType(),
+    selectedTheme(),
+    selectedFormat(),
+    alphaFilter(),
+    cubeOnly(),
+    modsOnly(),
+    sortBy(),
+  ]),
+);
+
 export const texturesByMaterial = createMemo<
   ReadonlyMap<string, readonly { readonly id: string; readonly slot: string }[]>
 >(() => {
@@ -401,6 +418,23 @@ function isGridManifest(value: unknown): value is RawTexturesGridManifest {
   );
 }
 
+async function fetchManifest<T extends { readonly version: number }>(
+  name: string,
+  isValid: (value: unknown) => value is T,
+): Promise<T> {
+  const file = `manifests/${name}.json`;
+  const res = await fetch(`${ASSET_BASE}/${file}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${file}`);
+  const parsed: unknown = await res.json();
+  if (!isValid(parsed)) throw new Error(`Invalid ${file} payload`);
+  if (parsed.version !== MANIFEST_VERSION) {
+    throw new Error(
+      `${file} is version ${parsed.version}, this page needs ${MANIFEST_VERSION}. Run the asset export again.`,
+    );
+  }
+  return parsed;
+}
+
 let texRefsReady = false;
 
 export function ensureTextureRefs(): Promise<void> {
@@ -408,18 +442,10 @@ export function ensureTextureRefs(): Promise<void> {
   if (refsLoadPromise) return refsLoadPromise;
   refsLoadPromise = (async () => {
     try {
-      const base = ASSET_BASE_URL.replace(/\/+$/, '');
-      const res = await fetch(`${base}/manifests/textures-refs.json`);
-      if (!res.ok) {
-        refsLoadPromise = null;
-        return;
-      }
-      const raw: unknown = await res.json();
-      if (isRefsManifest(raw)) {
-        texRefsReady = true;
-        setTextureRefs(raw.refs);
-        setRefsLoaded(true);
-      }
+      const { refs } = await fetchManifest('textures-refs', isRefsManifest);
+      texRefsReady = true;
+      setTextureRefs(refs);
+      setRefsLoaded(true);
     } catch {
       refsLoadPromise = null;
     }
@@ -433,14 +459,7 @@ export function loadTextureManifest(): Promise<void> {
     setManifestStatus('loading');
     setManifestError(null);
     try {
-      const base = ASSET_BASE_URL.replace(/\/+$/, '');
-      const res = await fetch(`${base}/manifests/textures-grid.json`);
-      if (!res.ok) throw new Error(`HTTP ${res.status} fetching manifests/textures-grid.json`);
-      const parsed: unknown = await res.json();
-      if (!isGridManifest(parsed)) {
-        throw new Error('Invalid manifests/textures-grid.json payload');
-      }
-      const raw = parsed;
+      const raw = await fetchManifest('textures-grid', isGridManifest);
 
       setTextureTypes(raw.types);
       setTextureThemes(raw.themes);
@@ -479,7 +498,7 @@ export function loadTextureManifest(): Promise<void> {
           id,
           idLower,
           pretty,
-          thumbUrl: `${base}/${thumb}`,
+          thumbUrl: `${ASSET_BASE}/${thumb}`,
           file: `images/${id}.iwi`,
           w,
           h,

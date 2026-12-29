@@ -11,25 +11,9 @@ const [customModelIndexing, setCustomModelIndexing] = createSignal<boolean>(fals
 export { customModelIndexing, customModels, customXAnims };
 
 let modelIndexGen = 0;
-let thumbsActive = false;
 
 function yieldFrame(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
-async function cancelPendingThumbnails(): Promise<void> {
-  if (!thumbsActive) return;
-  thumbsActive = false;
-  const { cancelCustomModelThumbnails } = await import('./modelThumbRenderer');
-  cancelCustomModelThumbnails();
-}
-
-export async function clearCustomModels(): Promise<void> {
-  modelIndexGen++;
-  setCustomModels([]);
-  setCustomXAnims([]);
-  setCustomModelIndexing(false);
-  await cancelPendingThumbnails();
 }
 
 export async function indexCustomModelsFromVfs(
@@ -38,7 +22,9 @@ export async function indexCustomModelsFromVfs(
 ): Promise<number> {
   const gen = ++modelIndexGen;
   if (!fs) {
-    await clearCustomModels();
+    setCustomModels([]);
+    setCustomXAnims([]);
+    setCustomModelIndexing(false);
     return 0;
   }
 
@@ -69,7 +55,6 @@ export async function indexCustomModelsFromVfs(
       setCustomModels([]);
       setCustomXAnims([]);
       setCustomModelIndexing(false);
-      await cancelPendingThumbnails();
     }
     return 0;
   }
@@ -225,42 +210,51 @@ export async function indexCustomModelsFromVfs(
   await processModelBatch(0);
   if (gen !== modelIndexGen) return -1;
 
-  // Index custom XAnims
   const builtAnims: XAnimIndexEntry[] = [];
-  const animChunk = await Promise.all(
-    animCandidates.slice(0, 400).map(async (c): Promise<XAnimIndexEntry | null> => {
-      try {
-        const raw = await fs.tryRead(c.path);
-        if (!raw) return null;
-        const xa = parseXAnim(raw);
-        const fps = xa.framerate > 0 ? xa.framerate : 30;
-        const boneSet = new Set(xa.bones.map((b) => b.name.toLowerCase()));
-        return {
-          id: c.id,
-          frames: xa.frameCount,
-          fps,
-          duration: xa.frameCount > 1 ? (xa.frameCount - 1) / fps : 0,
-          looping: xa.looping,
-          delta: Boolean(xa.delta),
-          boneSet,
-          boneCount: boneSet.size,
-          isCustom: true,
-        };
-      } catch {
-        return null;
-      }
-    }),
-  );
+  const animBatchSize = 100;
+
+  const processAnimBatch = async (offset: number): Promise<void> => {
+    if (gen !== modelIndexGen || offset >= animCandidates.length) return;
+    const batch = await Promise.all(
+      animCandidates
+        .slice(offset, offset + animBatchSize)
+        .map(async (c): Promise<XAnimIndexEntry | null> => {
+          try {
+            const raw = await fs.tryRead(c.path);
+            if (!raw) return null;
+            const xa = parseXAnim(raw);
+            const fps = xa.framerate > 0 ? xa.framerate : 30;
+            const boneSet = new Set(xa.bones.map((b) => b.name.toLowerCase()));
+            return {
+              id: c.id,
+              frames: xa.frameCount,
+              fps,
+              duration: xa.frameCount > 1 ? (xa.frameCount - 1) / fps : 0,
+              looping: xa.looping,
+              delta: xa.delta !== null,
+              boneSet,
+              boneCount: boneSet.size,
+              isCustom: true,
+            };
+          } catch {
+            return null;
+          }
+        }),
+    );
+    for (const a of batch) {
+      if (a) builtAnims.push(a);
+    }
+    await yieldFrame();
+    await processAnimBatch(offset + animBatchSize);
+  };
+
+  await processAnimBatch(0);
   if (gen !== modelIndexGen) return -1;
-  for (const a of animChunk) {
-    if (a) builtAnims.push(a);
-  }
   setCustomXAnims(builtAnims);
   setCustomModelIndexing(false);
 
   // Progressively render real CoD2-shaded WebGL thumbnails for custom models
   if (builtModels.length > 0) {
-    thumbsActive = true;
     const { renderCustomModelThumbnails } = await import('./modelThumbRenderer');
     if (gen !== modelIndexGen) return -1;
     void renderCustomModelThumbnails(
@@ -275,11 +269,7 @@ export async function indexCustomModelsFromVfs(
           }),
         );
       },
-    ).finally(() => {
-      if (gen === modelIndexGen) thumbsActive = false;
-    });
-  } else {
-    await cancelPendingThumbnails();
+    );
   }
   return builtModels.length;
 }

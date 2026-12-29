@@ -8,12 +8,7 @@ import {
   sceneToGame,
 } from '@cod2-web/renderer';
 import type { GameFileSystem } from '@cod2-web/vfs';
-
-let activeGeneration = 0;
-
-export function cancelCustomModelThumbnails(): void {
-  activeGeneration++;
-}
+import { getActiveGameFs } from './sources';
 
 function nextYield(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
@@ -64,7 +59,8 @@ export async function renderCustomModelThumbnails(
 ): Promise<void> {
   if (typeof document === 'undefined' || modelIds.length === 0) return;
 
-  const gen = ++activeGeneration;
+  // Adding or removing a mod opens new game files
+  const stopped = () => getActiveGameFs() !== fs;
   const width = 320;
   const height = 240;
 
@@ -111,20 +107,18 @@ export async function renderCustomModelThumbnails(
   const bSize = new THREE.Vector3();
 
   const flush = () => {
-    if (pendingBatch.size === 0 || gen !== activeGeneration) return;
+    if (pendingBatch.size === 0 || stopped()) return;
     onBatch(new Map(pendingBatch));
     pendingBatch.clear();
   };
 
   const renderOne = async (index: number): Promise<void> => {
-    if (gen !== activeGeneration || index >= modelIds.length) return;
+    if (stopped() || index >= modelIds.length) return;
     const id = modelIds[index];
     let model: AnimatedModel | null = null;
     try {
       model = await AnimatedModel.create(assets, id, [], { materials, lod: 0 });
-      if (gen !== activeGeneration) {
-        return;
-      }
+      if (stopped()) return;
       if (model) {
         const detailPromises: Promise<unknown>[] = [];
         model.object.traverse((obj) => {
@@ -142,7 +136,7 @@ export async function renderCustomModelThumbnails(
             new Promise((r) => setTimeout(r, 120)),
           ]);
         }
-        if (gen !== activeGeneration) return;
+        if (stopped()) return;
 
         model.lighting.setGround(0.52, 0.55, 0.6, 1.0);
         worldRoot.add(model.object);

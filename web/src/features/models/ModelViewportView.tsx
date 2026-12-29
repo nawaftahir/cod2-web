@@ -6,9 +6,8 @@ import {
   releaseModelViewport,
   type LoadedViewportModel,
   type ModelViewportController,
-  type ProjectedTagPin,
-  type TagPinMeta,
 } from './ModelViewport';
+import type { ProjectedTagPin, TagPinMeta } from './poseOverlays';
 import type {
   AttachmentSpec,
   LightingPreset,
@@ -22,8 +21,9 @@ function buildLoadKey(
   lod: number,
   atts: readonly AttachmentSpec[],
   rev: number,
+  attempt: number,
 ): string {
-  return `${id}|${lod}|${rev}|${atts.map((a) => `${a.model}@${a.tag}`).join(',')}`;
+  return `${id}|${lod}|${rev}|${attempt}|${atts.map((a) => `${a.model}@${a.tag}`).join(',')}`;
 }
 
 function applyPinStyle(el: HTMLButtonElement, pin: ProjectedTagPin): void {
@@ -56,6 +56,8 @@ export function ModelViewportView(props: {
   playing: boolean;
   playbackSpeed: number;
   rootMotion: boolean;
+  /** A new number loads the model again. */
+  attempt: number;
   onSelectBone: (boneIndex: number) => void;
   onStatusChange: (status: 'loading' | 'ready' | 'fallback', error?: string) => void;
   onModelLoaded: (info: LoadedViewportModel) => void;
@@ -166,10 +168,11 @@ export function ModelViewportView(props: {
       lod: props.lodIndex,
       atts: props.attachments,
       rev: vfsRevision(),
+      attempt: props.attempt,
     }),
-    ({ c, id, lod, atts, rev }) => {
+    ({ c, id, lod, atts, rev, attempt }) => {
       if (!c) return;
-      const key = buildLoadKey(id, lod, atts, rev);
+      const key = buildLoadKey(id, lod, atts, rev, attempt);
       if (key === lastLoadKey) return;
       lastLoadKey = key;
       void c.loadModel(id, lod, atts);

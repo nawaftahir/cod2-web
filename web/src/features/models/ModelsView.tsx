@@ -330,7 +330,10 @@ export default function ModelsView() {
 
             <div class="flex flex-wrap items-center gap-2.5 text-[12px]">
               <Show when={customModels().length > 0}>
-                <label class="inline-flex cursor-pointer items-center gap-1.5 text-accent select-none">
+                <label
+                  title="Only models from your mods"
+                  class="inline-flex cursor-pointer items-center gap-1.5 text-accent select-none"
+                >
                   <input
                     type="checkbox"
                     checked={modelModsOnly()}
@@ -347,6 +350,7 @@ export default function ModelsView() {
                 class="inline-flex overflow-hidden rounded border border-border bg-bg-0"
                 role="group"
                 aria-label="Grid density"
+                title="Card size"
               >
                 <For
                   each={

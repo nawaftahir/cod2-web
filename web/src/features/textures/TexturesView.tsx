@@ -45,7 +45,7 @@ import {
   writeTextureUrlState,
 } from './store';
 import { queryNeedsRefs } from './search';
-import { VirtualGrid } from './VirtualGrid';
+import { TextureGrid } from './TextureGrid';
 import type { AlphaFilter, SortKey } from './types';
 
 const TextureInspector = lazy(() => import('./TextureInspector'));
@@ -357,7 +357,10 @@ export function TexturesView() {
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5 text-[12px]">
-              <label class="inline-flex cursor-pointer items-center gap-1.5 text-text-1 select-none">
+              <label
+                title="Only skies and reflections with six sides"
+                class="inline-flex cursor-pointer items-center gap-1.5 text-text-1 select-none"
+              >
                 <input
                   type="checkbox"
                   checked={cubeOnly()}
@@ -370,7 +373,10 @@ export function TexturesView() {
               </label>
 
               <Show when={customTextures().length > 0}>
-                <label class="inline-flex cursor-pointer items-center gap-1.5 text-accent select-none">
+                <label
+                  title="Only textures from your mods"
+                  class="inline-flex cursor-pointer items-center gap-1.5 text-accent select-none"
+                >
                   <input
                     type="checkbox"
                     checked={modsOnly()}
@@ -387,6 +393,7 @@ export function TexturesView() {
                 class="inline-flex overflow-hidden rounded border border-border bg-bg-0"
                 role="group"
                 aria-label="Card backdrop"
+                title="Background behind transparent parts"
               >
                 <For
                   each={
@@ -418,6 +425,7 @@ export function TexturesView() {
                 class="inline-flex overflow-hidden rounded border border-border bg-bg-0"
                 role="group"
                 aria-label="Grid density"
+                title="Card size"
               >
                 <For
                   each={
@@ -477,7 +485,7 @@ export function TexturesView() {
             </div>
           }
         >
-          <VirtualGrid
+          <TextureGrid
             items={filteredTextures()}
             density={cardDensity()}
             backdrop={backdropMode()}

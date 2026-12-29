@@ -18,6 +18,9 @@ import type {
 
 export type ManifestStatus = 'idle' | 'loading' | 'ready' | 'error';
 
+const MANIFEST_VERSION = 2;
+const ASSET_BASE = ASSET_BASE_URL.replace(/\/+$/, '');
+
 const [modelsStatus, setModelsStatus] = createSignal<ManifestStatus>('idle');
 const [modelsError, setModelsError] = createSignal<string | null>(null);
 const [stockModels, setStockModels] = createSignal<readonly ModelEntry[]>([]);
@@ -166,6 +169,18 @@ export const filteredModels = createMemo<readonly ModelEntry[]>(() => {
   }
   return list;
 });
+
+/** Changes when the search, filters or sort change. */
+export const modelListKey = createMemo<string>(() =>
+  JSON.stringify([
+    modelSearchQuery(),
+    selectedCategory(),
+    selectedModelTheme(),
+    rigFilter(),
+    modelModsOnly(),
+    modelSortBy(),
+  ]),
+);
 
 export const inspectedModel = createMemo<ModelEntry | null>(() => {
   const id = inspectedModelId();
@@ -358,23 +373,32 @@ function isXAnimsManifest(value: unknown): value is RawXAnimsManifest {
   );
 }
 
+async function fetchManifest<T extends { readonly version: number }>(
+  name: string,
+  isValid: (value: unknown) => value is T,
+): Promise<T> {
+  const file = `manifests/${name}.json`;
+  const res = await fetch(`${ASSET_BASE}/${file}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${file}`);
+  const parsed: unknown = await res.json();
+  if (!isValid(parsed)) throw new Error(`Invalid ${file} payload`);
+  if (parsed.version !== MANIFEST_VERSION) {
+    throw new Error(
+      `${file} is version ${parsed.version}, this page needs ${MANIFEST_VERSION}. Run the asset export again.`,
+    );
+  }
+  return parsed;
+}
+
 export function ensureModelRefs(): Promise<void> {
   if (modelRefsReady) return Promise.resolve();
   if (refsPromise) return refsPromise;
   refsPromise = (async () => {
     try {
-      const base = ASSET_BASE_URL.replace(/\/+$/, '');
-      const res = await fetch(`${base}/manifests/models-refs.json`);
-      if (!res.ok) {
-        refsPromise = null;
-        return;
-      }
-      const raw: unknown = await res.json();
-      if (isModelsRefsManifest(raw)) {
-        modelRefsReady = true;
-        setModelRefs(raw.refs);
-        setModelRefsLoaded(true);
-      }
+      const { refs } = await fetchManifest('models-refs', isModelsRefsManifest);
+      modelRefsReady = true;
+      setModelRefs(refs);
+      setModelRefsLoaded(true);
     } catch {
       refsPromise = null;
     }
@@ -388,11 +412,7 @@ export function loadXAnimsManifest(): Promise<void> {
   xanimsPromise = (async () => {
     setXanimsStatus('loading');
     try {
-      const base = ASSET_BASE_URL.replace(/\/+$/, '');
-      const res = await fetch(`${base}/manifests/xanims.json`);
-      if (!res.ok) throw new Error(`HTTP ${res.status} fetching manifests/xanims.json`);
-      const parsed: unknown = await res.json();
-      if (!isXAnimsManifest(parsed)) throw new Error('Invalid manifests/xanims.json payload');
+      const parsed = await fetchManifest('xanims', isXAnimsManifest);
 
       const boneNames = parsed.bones;
       const entries: XAnimIndexEntry[] = parsed.items.map((tuple) => {
@@ -432,12 +452,7 @@ export function loadModelsManifest(): Promise<void> {
     setModelsStatus('loading');
     setModelsError(null);
     try {
-      const base = ASSET_BASE_URL.replace(/\/+$/, '');
-      const res = await fetch(`${base}/manifests/models-grid.json`);
-      if (!res.ok) throw new Error(`HTTP ${res.status} fetching manifests/models-grid.json`);
-      const parsed: unknown = await res.json();
-      if (!isModelsGridManifest(parsed))
-        throw new Error('Invalid manifests/models-grid.json payload');
+      const parsed = await fetchManifest('models-grid', isModelsGridManifest);
 
       setModelCategories(parsed.categories);
       setModelThemes(parsed.themes);
@@ -482,7 +497,7 @@ export function loadModelsManifest(): Promise<void> {
           id,
           idLower,
           pretty,
-          thumbUrl: `${base}/${thumb}`,
+          thumbUrl: `${ASSET_BASE}/${thumb}`,
           file: `xmodel/${id}`,
           cat,
           categoryName,

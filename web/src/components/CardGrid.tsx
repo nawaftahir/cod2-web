@@ -1,34 +1,36 @@
 import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
-import type { BackdropMode, CardDensity, TextureEntry } from './types';
+import type { JSX } from '@solidjs/web';
 
-const DENSITY_SPEC: Record<CardDensity, { minCol: number; thumbH: number; footerH: number }> = {
-  sm: { minCol: 148, thumbH: 112, footerH: 48 },
-  md: { minCol: 192, thumbH: 148, footerH: 50 },
-  lg: { minCol: 248, thumbH: 196, footerH: 52 },
-};
+export interface CardSpec {
+  readonly minCol: number;
+  readonly thumbH: number;
+  readonly footerH: number;
+}
+
+export interface CardItem {
+  readonly id: string;
+  readonly pretty: string;
+  readonly thumbUrl: string;
+  readonly isCustom?: boolean;
+  readonly overridesStock?: boolean;
+}
 
 const GAP = 12;
 const PAD_X = 16;
 const PAD_Y = 14;
 const OVERSCAN_ROWS = 2;
+const EAGER_THUMBS = 16;
 
-function stageBackdropClass(mode: BackdropMode): string {
-  if (mode === 'checker') return 'bg-checker';
-  if (mode === 'light') return 'bg-[#e6e9ef]';
-  if (mode === 'mid') return 'bg-[#6b7280]';
-  return 'bg-[#090b0e]';
-}
-
-function alphaText(mode: number): string {
-  if (mode === 1) return 'Cutout';
-  if (mode === 2) return 'Alpha';
-  return '';
-}
-
-export function VirtualGrid(props: {
-  items: readonly TextureEntry[];
-  density: CardDensity;
-  backdrop: BackdropMode;
+/** A scrolling grid that only renders the cards in view. */
+export function CardGrid<T extends CardItem>(props: {
+  items: readonly T[];
+  spec: CardSpec;
+  /** The search, filters and sort. A change scrolls back to the top, new items alone do not. */
+  listKey: string;
+  thumbClass: string;
+  thumbSize: readonly [width: number, height: number];
+  title: (item: T) => string;
+  meta: (item: T) => JSX.Element;
   onSelect: (id: string) => void;
 }) {
   const [scrollTop, setScrollTop] = createSignal(0);
@@ -53,9 +55,8 @@ export function VirtualGrid(props: {
     };
   });
 
-  // Reset scroll to top when the filtered result list changes
   createEffect(
-    () => props.items,
+    () => props.listKey,
     () => {
       if (containerEl) containerEl.scrollTop = 0;
       setScrollTop(0);
@@ -64,7 +65,7 @@ export function VirtualGrid(props: {
   );
 
   const layout = createMemo(() => {
-    const spec = DENSITY_SPEC[props.density];
+    const spec = props.spec;
     const innerW = Math.max(240, viewportW() - PAD_X * 2);
     const cols = Math.max(1, Math.floor((innerW + GAP) / (spec.minCol + GAP)));
     const rowH = spec.thumbH + spec.footerH + GAP;
@@ -120,24 +121,33 @@ export function VirtualGrid(props: {
               <button
                 type="button"
                 onClick={() => props.onSelect(item.id)}
-                title={`${item.id} (${item.w}x${item.h} ${item.fmtName})`}
+                title={props.title(item)}
                 class="group flex flex-col overflow-hidden rounded border border-border bg-bg-1 text-left transition-[border-color,background-color] duration-150 hover:border-border-strong hover:bg-bg-2"
                 style={{ contain: 'layout style paint' }}
               >
                 <div
-                  class={`flex w-full items-center justify-center overflow-hidden border-b border-border ${stageBackdropClass(props.backdrop)}`}
+                  class={`flex w-full items-center justify-center overflow-hidden border-b border-border ${props.thumbClass}`}
                   style={{ height: `${layout().spec.thumbH}px` }}
                 >
-                  <img
-                    src={item.thumbUrl}
-                    alt={item.pretty}
-                    width={256}
-                    height={256}
-                    decoding="async"
-                    loading={visibleSlice().startIdx + localIdx() < 16 ? 'eager' : 'lazy'}
-                    fetchpriority={visibleSlice().startIdx + localIdx() < 16 ? 'high' : 'auto'}
-                    class="max-h-full max-w-full object-contain transition-[transform] duration-150 group-hover:scale-[1.03]"
-                  />
+                  <Show
+                    when={item.thumbUrl}
+                    fallback={<span class="font-mono text-[12px] text-text-2">Rendering...</span>}
+                  >
+                    <img
+                      src={item.thumbUrl}
+                      alt={item.pretty}
+                      width={props.thumbSize[0]}
+                      height={props.thumbSize[1]}
+                      decoding="async"
+                      loading={
+                        visibleSlice().startIdx + localIdx() < EAGER_THUMBS ? 'eager' : 'lazy'
+                      }
+                      fetchpriority={
+                        visibleSlice().startIdx + localIdx() < EAGER_THUMBS ? 'high' : 'auto'
+                      }
+                      class="max-h-full max-w-full object-contain transition-[transform] duration-150 group-hover:scale-[1.03]"
+                    />
+                  </Show>
                 </div>
 
                 <div
@@ -155,23 +165,7 @@ export function VirtualGrid(props: {
                     </Show>
                   </div>
                   <div class="tabular flex items-center gap-1.5 truncate text-[12px] text-text-2">
-                    <span>
-                      {item.w}x{item.h}
-                    </span>
-                    <span>·</span>
-                    <span>{item.fmtName}</span>
-                    <Show when={item.cube}>
-                      <span>·</span>
-                      <span class="text-cyan">Cube</span>
-                    </Show>
-                    <Show when={!item.cube && alphaText(item.alphaMode)}>
-                      {(label) => (
-                        <>
-                          <span>·</span>
-                          <span>{label()}</span>
-                        </>
-                      )}
-                    </Show>
+                    {props.meta(item)}
                   </div>
                 </div>
               </button>

@@ -15,6 +15,7 @@ import {
   IconDownload,
   IconRefresh,
 } from '../../components/Icons';
+import { LoadFailed } from '../../components/LoadFailed';
 import { AttachmentsPanel } from './AttachmentsPanel';
 import { MaterialsPanel } from './MaterialsPanel';
 import type { LoadedViewportModel, ModelViewportController } from './ModelViewport';
@@ -170,6 +171,7 @@ export default function ModelStudio(props: {
 
   const [viewportStatus, setViewportStatus] = perModel<'loading' | 'ready' | 'fallback'>('loading');
   const [viewportError, setViewportError] = perModel<string | null>(null);
+  const [attempt, setAttempt] = createSignal(0);
   const [loadedInfo, setLoadedInfo] = perModel<LoadedViewportModel | null>(null);
 
   const [sideTab, setSideTab] = createSignal<SideTab>('overview');
@@ -550,17 +552,18 @@ export default function ModelStudio(props: {
                   <For
                     each={
                       [
-                        ['lit', 'Lit'],
-                        ['lit-wire', 'Lit+Wire'],
-                        ['wireframe', 'Wire'],
-                        ['clay', 'Clay'],
-                        ['flat-normals', 'Flat N'],
+                        ['lit', 'Lit', 'Textures and light, as in the game'],
+                        ['lit-wire', 'Lit+Wire', 'Textures with the triangles drawn on top'],
+                        ['wireframe', 'Wire', 'Only the triangles'],
+                        ['clay', 'Clay', 'Plain grey, to judge the shape'],
+                        ['flat-normals', 'Flat N', 'Light without the normal maps'],
                       ] as const
                     }
                   >
-                    {([mode, label]) => (
+                    {([mode, label, title]) => (
                       <button
                         type="button"
+                        title={title}
                         onClick={() => setShading(mode)}
                         class={`h-7 px-2 transition-[background-color,color] duration-150 ${
                           shading() === mode
@@ -576,6 +579,7 @@ export default function ModelStudio(props: {
 
                 <select
                   aria-label="Lighting preset"
+                  title="How the model is lit"
                   value={lighting()}
                   onChange={(e) => setLighting(parseLighting(e.currentTarget.value))}
                   class="h-7 rounded border border-border bg-bg-2 px-2 text-text-0"
@@ -588,6 +592,7 @@ export default function ModelStudio(props: {
 
                 <button
                   type="button"
+                  title="Move the sun and switch texture maps off"
                   onClick={() => setShowSunPanel((v) => !v)}
                   class={`h-7 rounded border px-2 transition-[border-color,background-color,color] duration-150 ${
                     showSunPanel()
@@ -600,6 +605,7 @@ export default function ModelStudio(props: {
 
                 <select
                   aria-label="Player scale reference"
+                  title="Show a player next to the model, for size"
                   value={playerStance()}
                   onChange={(e) => setPlayerStance(parseStance(e.currentTarget.value))}
                   class="h-7 rounded border border-border bg-bg-2 px-2 text-text-0"
@@ -611,7 +617,10 @@ export default function ModelStudio(props: {
                 </select>
 
                 <div class="flex items-center gap-2 border-l border-border pl-2 text-text-1">
-                  <label class="inline-flex cursor-pointer items-center gap-1 select-none">
+                  <label
+                    title="Show the skeleton"
+                    class="inline-flex cursor-pointer items-center gap-1 select-none"
+                  >
                     <input
                       type="checkbox"
                       checked={showSkeleton()}
@@ -621,7 +630,10 @@ export default function ModelStudio(props: {
                     />
                     <span>Bones</span>
                   </label>
-                  <label class="inline-flex cursor-pointer items-center gap-1 select-none">
+                  <label
+                    title="Show the tags, the points where things attach"
+                    class="inline-flex cursor-pointer items-center gap-1 select-none"
+                  >
                     <input
                       type="checkbox"
                       checked={showTags()}
@@ -632,7 +644,10 @@ export default function ModelStudio(props: {
                     <span>Tags</span>
                   </label>
                   <Show when={props.entry.coll > 0}>
-                    <label class="inline-flex cursor-pointer items-center gap-1 select-none">
+                    <label
+                      title="Show the collision boxes"
+                      class="inline-flex cursor-pointer items-center gap-1 select-none"
+                    >
                       <input
                         type="checkbox"
                         checked={showCollision()}
@@ -642,7 +657,10 @@ export default function ModelStudio(props: {
                       <span>Coll</span>
                     </label>
                   </Show>
-                  <label class="inline-flex cursor-pointer items-center gap-1 select-none">
+                  <label
+                    title="Floor grid, one square is 16 game units"
+                    class="inline-flex cursor-pointer items-center gap-1 select-none"
+                  >
                     <input
                       type="checkbox"
                       checked={showGrid()}
@@ -651,7 +669,10 @@ export default function ModelStudio(props: {
                     />
                     <span>16u Grid</span>
                   </label>
-                  <label class="inline-flex cursor-pointer items-center gap-1 select-none">
+                  <label
+                    title="Show the box around the whole model"
+                    class="inline-flex cursor-pointer items-center gap-1 select-none"
+                  >
                     <input
                       type="checkbox"
                       checked={showBbox()}
@@ -660,7 +681,10 @@ export default function ModelStudio(props: {
                     />
                     <span>BBox</span>
                   </label>
-                  <label class="inline-flex cursor-pointer items-center gap-1 select-none">
+                  <label
+                    title="Turn the model slowly"
+                    class="inline-flex cursor-pointer items-center gap-1 select-none"
+                  >
                     <input
                       type="checkbox"
                       checked={turntable()}
@@ -683,7 +707,7 @@ export default function ModelStudio(props: {
 
               <Show when={showSunPanel()}>
                 <div class="flex flex-wrap items-center gap-4 border-b border-border bg-bg-0 px-3 py-2 text-[12px] text-text-1">
-                  <label class="inline-flex items-center gap-1.5">
+                  <label title="Sun direction" class="inline-flex items-center gap-1.5">
                     <span>Azimuth</span>
                     <input
                       type="range"
@@ -701,7 +725,7 @@ export default function ModelStudio(props: {
                     <span class="tabular w-9 font-mono text-text-2">{sun().azimuth}°</span>
                   </label>
 
-                  <label class="inline-flex items-center gap-1.5">
+                  <label title="Sun height" class="inline-flex items-center gap-1.5">
                     <span>Elevation</span>
                     <input
                       type="range"
@@ -719,7 +743,7 @@ export default function ModelStudio(props: {
                     <span class="tabular w-8 font-mono text-text-2">{sun().elevation}°</span>
                   </label>
 
-                  <label class="inline-flex items-center gap-1.5">
+                  <label title="Strength of the shine" class="inline-flex items-center gap-1.5">
                     <span>Spec</span>
                     <input
                       type="range"
@@ -737,7 +761,7 @@ export default function ModelStudio(props: {
                     />
                   </label>
 
-                  <label class="inline-flex items-center gap-1.5">
+                  <label title="Light in the shadows" class="inline-flex items-center gap-1.5">
                     <span>Ambient</span>
                     <input
                       type="range"
@@ -755,7 +779,10 @@ export default function ModelStudio(props: {
                     />
                   </label>
 
-                  <label class="inline-flex cursor-pointer items-center gap-1 select-none">
+                  <label
+                    title="Leave the normal maps out"
+                    class="inline-flex cursor-pointer items-center gap-1 select-none"
+                  >
                     <input
                       type="checkbox"
                       checked={sun().normalMapOverride === 1}
@@ -770,7 +797,10 @@ export default function ModelStudio(props: {
                     <span>Flat normal</span>
                   </label>
 
-                  <label class="inline-flex cursor-pointer items-center gap-1 select-none">
+                  <label
+                    title="Leave the shine maps out"
+                    class="inline-flex cursor-pointer items-center gap-1 select-none"
+                  >
                     <input
                       type="checkbox"
                       checked={sun().specularMapOverride === 2}
@@ -787,6 +817,7 @@ export default function ModelStudio(props: {
 
                   <button
                     type="button"
+                    title="Back to the normal light"
                     onClick={() => setSun(DEFAULT_SUN_SETTINGS)}
                     class="ml-auto text-accent hover:text-accent-bright"
                   >
@@ -800,6 +831,7 @@ export default function ModelStudio(props: {
                   modelId={props.entry.id}
                   lodIndex={lodIndex()}
                   attachments={attachments()}
+                  attempt={attempt()}
                   lighting={lighting()}
                   sun={sun()}
                   shading={shading()}
@@ -867,18 +899,13 @@ export default function ModelStudio(props: {
                 </Show>
 
                 <Show when={viewportStatus() === 'fallback'}>
-                  <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg-0/90 p-6 text-center">
-                    <Show when={props.entry.thumbUrl}>
-                      <img
-                        src={props.entry.thumbUrl}
-                        alt={props.entry.pretty}
-                        class="max-h-60 max-w-80 border border-border object-contain"
-                      />
-                    </Show>
-                    <p class="max-w-sm text-[13px] text-text-2">
-                      {viewportError() ||
-                        'Showing preview thumbnail · 3D XModel source is not reachable.'}
-                    </p>
+                  <div class="absolute inset-0 flex items-center justify-center bg-bg-0/90">
+                    <LoadFailed
+                      thumbUrl={props.entry.thumbUrl}
+                      name={props.entry.pretty}
+                      error={viewportError() ?? ''}
+                      onRetry={() => setAttempt((n) => n + 1)}
+                    />
                   </div>
                 </Show>
               </div>
@@ -926,6 +953,7 @@ export default function ModelStudio(props: {
                   <button
                     type="button"
                     disabled={exportingGlb() || viewportStatus() === 'fallback'}
+                    title="Download the model for Blender and other 3D programs"
                     onClick={() => void handleExportGlb()}
                     class="inline-flex h-7 items-center gap-1.5 rounded bg-accent px-2.5 text-[12px] font-medium text-bg-0 transition-[background-color] duration-150 hover:bg-accent-bright"
                   >
@@ -944,6 +972,7 @@ export default function ModelStudio(props: {
                   </button>
                   <button
                     type="button"
+                    title="Copy the model name"
                     onClick={() => copyText(props.entry.id)}
                     class="inline-flex h-7 items-center gap-1 rounded border border-border bg-bg-0 px-2 text-[12px] text-text-1 hover:border-border-strong hover:text-text-0"
                   >
@@ -963,7 +992,10 @@ export default function ModelStudio(props: {
                 </div>
 
                 <div class="flex flex-wrap items-center gap-3 text-[12px] text-text-1">
-                  <label class="inline-flex cursor-pointer items-center gap-1.5 select-none">
+                  <label
+                    title="Export in meters, for Blender, instead of game units"
+                    class="inline-flex cursor-pointer items-center gap-1.5 select-none"
+                  >
                     <input
                       type="checkbox"
                       checked={scaleMeters()}
@@ -973,7 +1005,10 @@ export default function ModelStudio(props: {
                     <span>Scale to meters</span>
                   </label>
                   <Show when={activeAnim()}>
-                    <label class="inline-flex cursor-pointer items-center gap-1.5 select-none">
+                    <label
+                      title="Put the playing animation in the exported file"
+                      class="inline-flex cursor-pointer items-center gap-1.5 select-none"
+                    >
                       <input
                         type="checkbox"
                         checked={includeAnimInGlb()}
@@ -994,17 +1029,18 @@ export default function ModelStudio(props: {
                 <For
                   each={
                     [
-                      ['overview', 'Info'],
-                      ['skeleton', `Bones`],
-                      ['attach', `Attach`],
-                      ['anims', `Anims`],
-                      ['materials', `Mats`],
+                      ['overview', 'Info', 'Size, triangles, LODs and script lines'],
+                      ['skeleton', `Bones`, 'Bones and tags, with script lines to copy'],
+                      ['attach', `Attach`, 'Put other models on this one'],
+                      ['anims', `Anims`, 'Play animations on this model'],
+                      ['materials', `Mats`, 'Materials and textures it uses'],
                     ] as const
                   }
                 >
-                  {([tab, label]) => (
+                  {([tab, label, title]) => (
                     <button
                       type="button"
+                      title={title}
                       onClick={() => setSideTab(tab)}
                       class={`h-9 border-b-2 transition-[color,border-color] duration-150 ${
                         sideTab() === tab
@@ -1164,7 +1200,10 @@ export default function ModelStudio(props: {
                         onInput={(e) => setBoneFilter(e.currentTarget.value)}
                         class="h-7 min-w-0 flex-1 rounded border border-border bg-bg-0 px-2 text-[12px] text-text-0 placeholder:text-text-2"
                       />
-                      <label class="inline-flex cursor-pointer items-center gap-1 text-[12px] text-text-1 select-none">
+                      <label
+                        title="List only the tags"
+                        class="inline-flex cursor-pointer items-center gap-1 text-[12px] text-text-1 select-none"
+                      >
                         <input
                           type="checkbox"
                           checked={tagsOnly()}
@@ -1182,6 +1221,7 @@ export default function ModelStudio(props: {
                             <span class="truncate text-accent">{bone().name}</span>
                             <button
                               type="button"
+                              title="Copy the bone name"
                               onClick={() => copyText(bone().name)}
                               class="text-text-1 hover:text-text-0"
                             >
@@ -1195,6 +1235,7 @@ export default function ModelStudio(props: {
                           <div class="flex flex-wrap gap-1.5 pt-1">
                             <button
                               type="button"
+                              title="Copy the script line that plays an effect here"
                               onClick={() => copyText(`playFxOnTag(fx, self, "${bone().name}");`)}
                               class="rounded border border-border px-1.5 py-0.5 text-[11px] text-text-1 hover:border-border-strong hover:text-text-0"
                             >
@@ -1211,6 +1252,7 @@ export default function ModelStudio(props: {
                             </button>
                             <button
                               type="button"
+                              title="Copy the script line that reads this position"
                               onClick={() => copyText(`self getTagOrigin("${bone().name}")`)}
                               class="rounded border border-border px-1.5 py-0.5 text-[11px] text-text-1 hover:border-border-strong hover:text-text-0"
                             >
@@ -1281,6 +1323,7 @@ export default function ModelStudio(props: {
                     >
                       <button
                         type="button"
+                        title="Only animations that fit this model's bones"
                         onClick={() => setAnimScope('compatible')}
                         class={`h-7 transition-[background-color,color] duration-150 ${
                           animScope() === 'compatible'
@@ -1292,6 +1335,7 @@ export default function ModelStudio(props: {
                       </button>
                       <button
                         type="button"
+                        title="Every animation, also ones that may not fit"
                         onClick={() => setAnimScope('all')}
                         class={`h-7 transition-[background-color,color] duration-150 ${
                           animScope() === 'all'

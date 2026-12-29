@@ -131,6 +131,7 @@ export function AttachmentsPanel(props: {
 
         <select
           aria-label="Target bone or tag"
+          title="Where the model attaches. Auto-merge joins bones with the same name"
           value={selectedTag()}
           onChange={(e) => setSelectedTag(e.currentTarget.value)}
           class="h-7 rounded border border-border bg-bg-2 px-2 font-mono text-[12px] text-text-0"

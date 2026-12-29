@@ -63,7 +63,10 @@ export function XAnimBar(props: {
         </Show>
 
         <Show when={props.anim.delta}>
-          <label class="inline-flex cursor-pointer items-center gap-1.5 text-text-1 select-none">
+          <label
+            title="Move the model through the world as the animation does"
+            class="inline-flex cursor-pointer items-center gap-1.5 text-text-1 select-none"
+          >
             <input
               type="checkbox"
               checked={props.rootMotion}
@@ -77,6 +80,7 @@ export function XAnimBar(props: {
         <div class="ml-auto flex items-center gap-2">
           <select
             aria-label="Playback speed"
+            title="Playback speed"
             value={String(props.speed)}
             onChange={(e) => props.onSpeedChange(Number.parseFloat(e.currentTarget.value))}
             class="h-7 rounded border border-border bg-bg-2 px-2 text-text-0"
@@ -90,6 +94,7 @@ export function XAnimBar(props: {
 
           <button
             type="button"
+            title="Stop the animation and go back to the default pose"
             onClick={() => props.onClearAnim()}
             class="h-7 rounded border border-border bg-bg-2 px-2.5 text-text-1 transition-[background-color,color] duration-150 hover:bg-bg-3 hover:text-text-0"
           >

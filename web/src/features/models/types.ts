@@ -156,6 +156,18 @@ export interface SunSettings {
   readonly specularMapOverride: 0 | 1 | 2;
 }
 
+export interface DisplayFlags {
+  readonly showSkeleton: boolean;
+  readonly showTags: boolean;
+  readonly showCollision: boolean;
+  readonly showGrid: boolean;
+  readonly showBbox: boolean;
+  readonly playerStance: PlayerRefStance;
+  readonly turntable: boolean;
+  /** -1 for none. */
+  readonly selectedBoneIndex: number;
+}
+
 export const DEFAULT_SUN_SETTINGS: SunSettings = {
   azimuth: -39,
   elevation: 44,

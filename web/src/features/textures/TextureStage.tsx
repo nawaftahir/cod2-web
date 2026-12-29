@@ -1,5 +1,6 @@
 import { For, Loading, Show, createEffect, createSignal, lazy, onSettled } from 'solid-js';
 import { IconColumns } from '../../components/Icons';
+import { LoadFailed } from '../../components/LoadFailed';
 import type { CubeFacesData } from './CubePreview3D';
 import type { CubeLayoutMode } from './iwiDecode.worker';
 import type { BackdropMode, TextureEntry } from './types';
@@ -148,6 +149,8 @@ function processSurfacePixels(
 export function TextureStage(props: {
   entry: TextureEntry;
   loadState: 'loading' | 'ready' | 'fallback';
+  loadError: string;
+  onRetry: () => void;
   surface: DecodedSurface | null;
   mipSizes: readonly { readonly width: number; readonly height: number }[];
   mipLevel: number;
@@ -404,21 +407,22 @@ export function TextureStage(props: {
           <For
             each={
               [
-                ['composite', 'RGBA'],
-                ['rgb', 'RGB'],
-                ['r', 'R'],
-                ['g', 'G'],
-                ['b', 'B'],
-                ['a', 'A'],
-                ['normal', 'Normal'],
-                ['relight', 'Relight'],
+                ['composite', 'RGBA', 'Color with transparency'],
+                ['rgb', 'RGB', 'Color without transparency'],
+                ['r', 'R', 'Only red'],
+                ['g', 'G', 'Only green'],
+                ['b', 'B', 'Only blue'],
+                ['a', 'A', 'Only the alpha channel'],
+                ['normal', 'Normal', 'Show it as a normal map'],
+                ['relight', 'Relight', 'Light the normal map with your cursor'],
               ] as const
             }
           >
-            {([mode, label]) => (
+            {([mode, label, title]) => (
               <button
                 type="button"
                 disabled={props.cubeMode === '3d'}
+                title={title}
                 onClick={() => props.onChannelChange(mode)}
                 class={`h-7 px-2 transition-[background-color,color] duration-150 ${
                   props.channel === mode
@@ -435,6 +439,7 @@ export function TextureStage(props: {
         <Show when={props.mipSizes.length > 1}>
           <select
             aria-label="Mip level"
+            title="Smaller versions the game uses at a distance"
             value={String(props.mipLevel)}
             onChange={(e) => props.onMipChange(Number.parseInt(e.currentTarget.value, 10))}
             class="h-7 rounded border border-border bg-bg-2 px-2 text-[12px] text-text-0"
@@ -452,6 +457,7 @@ export function TextureStage(props: {
         <Show when={props.facesCount === 6}>
           <select
             aria-label="Cubemap view"
+            title="How to lay out the six sides"
             value={cubeSelectValue()}
             onChange={(e) => {
               const v = e.currentTarget.value;
@@ -486,6 +492,11 @@ export function TextureStage(props: {
                 <button
                   type="button"
                   disabled={!props.surface}
+                  title={
+                    mult === 1
+                      ? 'Show it once'
+                      : `Repeat it ${mult}x${mult}, to check that it tiles`
+                  }
                   onClick={() => setTiling(mult)}
                   class={`h-7 px-2 transition-[background-color,color] duration-150 ${
                     tiling() === mult
@@ -500,7 +511,10 @@ export function TextureStage(props: {
           </div>
 
           <Show when={tiling() > 1}>
-            <label class="inline-flex cursor-pointer items-center gap-1 text-text-1 select-none">
+            <label
+              title="Draw lines where the copies meet"
+              class="inline-flex cursor-pointer items-center gap-1 text-text-1 select-none"
+            >
               <input
                 type="checkbox"
                 checked={showSeams()}
@@ -514,7 +528,10 @@ export function TextureStage(props: {
 
         <Show when={props.channel === 'relight' && props.cubeMode !== '3d'}>
           <div class="flex items-center gap-2 border-l border-border pl-2">
-            <label class="inline-flex items-center gap-1.5 text-text-1">
+            <label
+              title="Height of the light above the texture"
+              class="inline-flex items-center gap-1.5 text-text-1"
+            >
               <span>Height</span>
               <input
                 type="range"
@@ -526,7 +543,10 @@ export function TextureStage(props: {
                 class="w-16 accent-accent"
               />
             </label>
-            <label class="inline-flex cursor-pointer items-center gap-1 text-text-1 select-none">
+            <label
+              title="Add shine"
+              class="inline-flex cursor-pointer items-center gap-1 text-text-1 select-none"
+            >
               <input
                 type="checkbox"
                 checked={relightSpec()}
@@ -545,6 +565,7 @@ export function TextureStage(props: {
               <span class="max-w-36 truncate">Compare: {cmp().label}</span>
               <button
                 type="button"
+                title="Stop comparing"
                 onClick={() => props.onClearCompare()}
                 class="text-text-0 hover:text-accent-bright"
               >
@@ -563,6 +584,7 @@ export function TextureStage(props: {
             >
               <button
                 type="button"
+                title="Fit the whole texture in view"
                 onClick={() => fitToViewport()}
                 class="h-7 px-2 text-text-1 transition-[background-color,color] duration-150 hover:bg-bg-2 hover:text-text-0"
               >
@@ -592,6 +614,7 @@ export function TextureStage(props: {
               class="inline-flex overflow-hidden rounded border border-border bg-bg-0"
               role="group"
               aria-label="Stage backdrop"
+              title="Background behind transparent parts"
             >
               <For
                 each={
@@ -660,18 +683,12 @@ export function TextureStage(props: {
             <Show
               when={props.loadState === 'loading'}
               fallback={
-                <div class="flex max-w-sm flex-col items-center gap-3 p-6 text-center">
-                  <img
-                    src={props.entry.thumbUrl}
-                    alt={props.entry.pretty}
-                    class="max-h-72 max-w-72 border border-border object-contain"
-                  />
-                  <p class="text-[13px] text-text-2">
-                    Showing preview thumbnail · Full-resolution{' '}
-                    <code class="text-text-1">.iwi</code> is not reachable from the configured game
-                    files source.
-                  </p>
-                </div>
+                <LoadFailed
+                  thumbUrl={props.entry.thumbUrl}
+                  name={props.entry.pretty}
+                  error={props.loadError}
+                  onRetry={props.onRetry}
+                />
               }
             >
               <span class="font-mono text-[13px] text-text-1">Decoding {props.entry.file}...</span>
