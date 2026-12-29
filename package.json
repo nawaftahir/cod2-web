@@ -15,9 +15,9 @@
     "build": "pnpm --filter @cod2-studio/web build",
     "preview": "pnpm --filter @cod2-studio/web preview",
     "typecheck": "pnpm --filter @cod2-studio/web typecheck",
-    "lint": "oxlint --type-aware web/src web/test",
-    "fmt": "oxfmt web/src web/test",
-    "fmt:check": "oxfmt --check web/src web/test",
+    "lint": "oxlint --type-aware web/src web/test worker",
+    "fmt": "oxfmt web/src web/test worker",
+    "fmt:check": "oxfmt --check web/src web/test worker",
     "test": "pnpm --filter @cod2-studio/web test",
     "check": "pnpm typecheck && pnpm lint && pnpm fmt:check && pnpm test && pnpm build",
     "export:build": "cmake -S tools/cod2-export -B tools/cod2-export/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-23 -DCMAKE_CXX_COMPILER=clang++-23 && cmake --build tools/cod2-export/build",
@@ -25,7 +25,13 @@
     "export:models": "tools/cod2-export/build/cod2-export models --basepath=${COD2_PATH:?Set COD2_PATH to your CoD2 folder} --outdir=.assets-dist",
     "export:effects": "tools/cod2-export/build/cod2-export effects --basepath=${COD2_PATH:?Set COD2_PATH to your CoD2 folder} --outdir=.assets-dist",
     "export:all": "tools/cod2-export/build/cod2-export all --basepath=${COD2_PATH:?Set COD2_PATH to your CoD2 folder} --outdir=.assets-dist && pnpm audit:site",
-    "audit:site": "node scripts/audit-site.mjs"
+    "audit:site": "node scripts/audit-site.mjs",
+    "extract:game": "node scripts/extract-game.mjs",
+    "deploy:build": "pnpm check && pnpm audit:site && node scripts/build-deploy.mjs",
+    "deploy:preview": "pnpm dlx wrangler@4.177.0 dev",
+    "deploy:live": "pnpm deploy:build && pnpm dlx wrangler@4.177.0 deploy",
+    "deploy:fetch": "pnpm dlx wrangler@4.177.0 r2 object get cod2web/build/assets-dist.tar.gz --remote --file=.assets-dist/pack.tar.gz && tar -xzf .assets-dist/pack.tar.gz -C .assets-dist && rm .assets-dist/pack.tar.gz",
+    "deploy:ci": "pnpm core:build && mkdir -p .assets-dist && pnpm deploy:fetch && pnpm deploy:live"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

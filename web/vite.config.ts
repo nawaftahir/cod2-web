@@ -106,6 +106,7 @@ function cod2DevAssetsPlugin(envCod2Path?: string): Plugin {
 export default defineConfig(({ mode }) => {
   const rootEnv = loadEnv(mode, ROOT_DIR, '');
   return {
+    envDir: ROOT_DIR,
     plugins: [solid(), tailwindcss(), cod2DevAssetsPlugin(rootEnv.COD2_PATH)],
   resolve: {
     conditions: ['source'],

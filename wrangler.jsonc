@@ -1,9 +1,12 @@
 {
-  "$schema": "./node_modules/wrangler/config-schema.json",
+  "$schema": "https://unpkg.com/wrangler@4.177.0/config-schema.json",
   "name": "cod2-web",
-  "compatibility_date": "2026-12-29",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-12-17",
   "assets": {
-    "directory": "./web/dist",
-    "not_found_handling": "single-page-application"
-  }
+    "directory": "./.deploy-dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/game/*"]
+  },
+  "r2_buckets": [{ "binding": "GAME_FILES", "bucket_name": "cod2web" }]
 }

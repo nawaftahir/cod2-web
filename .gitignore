@@ -2,12 +2,11 @@ node_modules/
 dist/
 .assets-dist/
 .deploy-dist/
+.game-dist/
 .wrangler/
 tools/cod2-export/build/
 .env
 .env.local
-web/.env
-web/.env.local
 *.dm_1
 *.mp4
 *.log
