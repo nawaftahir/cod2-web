@@ -46,7 +46,8 @@ export {
 let activeFs: GameFileSystem | null = null;
 let stockHttpAvailable = false;
 let sessionOverlayFiles: File[] = [];
-let initPromise: Promise<GameFileSystem | null> | null = null;
+/** The newest mount while it runs. */
+let mounting: Promise<GameFileSystem | null> | null = null;
 let mountGeneration = 0;
 
 export function openModModal(): void {
@@ -62,18 +63,35 @@ function normalizedGameUrl(): string {
   return typeof window !== 'undefined' ? new URL(base, window.location.href).href : base;
 }
 
-async function openCombinedVfs(includeStockHttp: boolean): Promise<GameFileSystem | null> {
-  const gen = ++mountGeneration;
+/** Only a real change counts: readers load again on it, so a failed open that changed nothing must not. */
+function setActiveFs(fs: GameFileSystem | null): void {
+  if (fs === activeFs) return;
+  activeFs = fs;
+  setVfsRevision((r) => r + 1);
+}
+
+function mount(includeStockHttp: boolean): Promise<GameFileSystem | null> {
+  const run = openCombinedVfs(includeStockHttp, ++mountGeneration).finally(() => {
+    if (mounting === run) mounting = null;
+  });
+  mounting = run;
+  return run;
+}
+
+/** An open that a newer one replaced gives the newer one's result. */
+async function openCombinedVfs(
+  includeStockHttp: boolean,
+  gen: number,
+): Promise<GameFileSystem | null> {
   const overlays = [...sessionOverlayFiles];
 
   if (!includeStockHttp && overlays.length === 0) {
-    activeFs = null;
     setVfsKind('none');
     setVfsArchiveCount(0);
     setVfsFileCount(0);
     setVfsStatus('idle');
     setVfsError(null);
-    setVfsRevision((r) => r + 1);
+    setActiveFs(null);
     return null;
   }
 
@@ -82,7 +100,7 @@ async function openCombinedVfs(includeStockHttp: boolean): Promise<GameFileSyste
 
   try {
     const vfsMod = await import('@cod2-web/vfs');
-    if (gen !== mountGeneration) return null;
+    if (gen !== mountGeneration) return mounting;
 
     const folders: FolderSource[] = [];
     if (includeStockHttp) {
@@ -95,42 +113,41 @@ async function openCombinedVfs(includeStockHttp: boolean): Promise<GameFileSyste
     }
 
     const fs = await vfsMod.GameFileSystem.open(folders);
-    if (gen !== mountGeneration) return null;
+    if (gen !== mountGeneration) return mounting;
 
-    activeFs = fs;
     if (includeStockHttp) stockHttpAvailable = true;
     setVfsKind(includeStockHttp ? 'http' : 'session');
     setVfsArchiveCount(fs.archiveFiles().length);
     setVfsFileCount(fs.size);
     setVfsStatus('ready');
-    setVfsRevision((r) => r + 1);
+    setActiveFs(fs);
     return fs;
   } catch (err) {
-    if (gen !== mountGeneration) return null;
+    if (gen !== mountGeneration) return mounting;
     if (includeStockHttp) {
       stockHttpAvailable = false;
       if (overlays.length > 0) {
-        return openCombinedVfs(false);
+        return mount(false);
       }
     }
-    activeFs = null;
     setVfsKind('none');
     setVfsArchiveCount(0);
     setVfsFileCount(0);
-    setVfsStatus('idle');
+    setVfsStatus('error');
     setVfsError(err instanceof Error ? err.message : String(err));
-    setVfsRevision((r) => r + 1);
+    setActiveFs(null);
     return null;
   }
 }
 
+/** The game files, mounted on the first call. After a failure the next call tries again. */
 export async function initGameFiles(): Promise<GameFileSystem | null> {
-  if (activeFs) return activeFs;
-  if (initPromise) return initPromise;
-  initPromise = openCombinedVfs(true).finally(() => {
-    initPromise = null;
-  });
-  return initPromise;
+  return activeFs ?? mounting ?? mount(true);
+}
+
+/** Opens the game files again with the mods of now. Stock files are left out only once they are known to be missing. */
+function remount(): Promise<GameFileSystem | null> {
+  return mount(stockHttpAvailable || !activeFs);
 }
 
 export async function addCustomIwds(input: FileList | readonly File[]): Promise<number> {
@@ -143,7 +160,7 @@ export async function addCustomIwds(input: FileList | readonly File[]): Promise<
 
   sessionOverlayFiles = [...byName.values()];
   setCustomIwds(sessionOverlayFiles);
-  await openCombinedVfs(stockHttpAvailable || !activeFs);
+  await remount();
   return incoming.length;
 }
 
@@ -153,14 +170,14 @@ export async function removeCustomIwd(name: string): Promise<void> {
   if (next.length === sessionOverlayFiles.length) return;
   sessionOverlayFiles = next;
   setCustomIwds(sessionOverlayFiles);
-  await openCombinedVfs(stockHttpAvailable);
+  await remount();
 }
 
 export async function clearCustomIwds(): Promise<void> {
   if (sessionOverlayFiles.length === 0) return;
   sessionOverlayFiles = [];
   setCustomIwds([]);
-  await openCombinedVfs(stockHttpAvailable);
+  await remount();
 }
 
 export function getActiveGameFs(): GameFileSystem | null {

@@ -57,6 +57,36 @@ const std::vector<std::string> kModelCategories = {
     "FX / Gibs",
 };
 
+// Canonical 10-slot Effect Categories (exact 1:1 parity with web/src/lib/taxonomy.ts).
+const std::vector<std::string> kEffectCategories = {
+    "Explosions",
+    "Impacts",
+    "Fire",
+    "Smoke",
+    "Dust & Weather",
+    "Muzzle & Weapons",
+    "Props & Debris",
+    "Distortion",
+    "Ambient & Water",
+    "Misc",
+};
+
+// Canonical 12-slot EFX Element Types (exact bit-order parity with efx_scan.cpp and @cod2-web/formats).
+const std::vector<std::string> kEffectElementTypes = {
+    "Particle",
+    "Line",
+    "Tail",
+    "Cylinder",
+    "Emitter",
+    "Decal",
+    "OrientedParticle",
+    "FxRunner",
+    "Light",
+    "CameraShake",
+    "Flash",
+    "Cloud",
+};
+
 // Canonical 9-slot Unified Themes (exact 1:1 parity with web/src/lib/taxonomy.ts).
 const std::vector<std::string> kThemes = {
     "",
@@ -155,10 +185,36 @@ const std::vector<Rule>& modelCategoryRules() {
     return rules;
 }
 
+const std::vector<Rule>& effectCategoryRules() {
+    static const std::vector<Rule> rules = {
+        {7, std::regex(R"((^distortion/|heat|shimmer|refract))",
+                       std::regex::ECMAScript | std::regex::icase)},
+        {0, std::regex(R"((^(explosions|cannon)/|explosion|grenadeexp|artillery|mortar|flak88|bomb_|shockwave))",
+                       std::regex::ECMAScript | std::regex::icase)},
+        {1, std::regex(R"((^impacts/|_impact\b|bullethit|flesh_hit|metal_hit|spark_impact))",
+                       std::regex::ECMAScript | std::regex::icase)},
+        {2, std::regex(R"((^fire/|flame|ember|burning|torch|candle|oil_fire|fireball))",
+                       std::regex::ECMAScript | std::regex::icase)},
+        {3, std::regex(R"((^smoke/|smokebank|fogbank|smoke_|_smoke\b|steam|cold_breath))",
+                       std::regex::ECMAScript | std::regex::icase)},
+        {4, std::regex(R"((^dust/|snow|rain|wind|trenchdust|sandstorm|ash_|leaf_|weather))",
+                       std::regex::ECMAScript | std::regex::icase)},
+        {5, std::regex(R"((^(muzzleflashes|shellejects)/|muzzle|tracer|shelleject|brass|flare))",
+                       std::regex::ECMAScript | std::regex::icase)},
+        {6, std::regex(R"((^props/|debris|splinter|rubble|gib_|glass_shatter|wood_break))",
+                       std::regex::ECMAScript | std::regex::icase)},
+        {8, std::regex(R"((water|splash|froth|spray|waterfall|river|bubble|drip|boat_|wave|ocean))",
+                       std::regex::ECMAScript | std::regex::icase)},
+    };
+    return rules;
+}
+
 } // namespace
 
 const std::vector<std::string>& textureTypeNames() { return kTexTypes; }
 const std::vector<std::string>& modelCategoryNames() { return kModelCategories; }
+const std::vector<std::string>& effectCategoryNames() { return kEffectCategories; }
+const std::vector<std::string>& effectElementTypeNames() { return kEffectElementTypes; }
 const std::vector<std::string>& themeNames() { return kThemes; }
 const std::vector<std::string>& iwiFormatNames() { return kIwiFormats; }
 
@@ -280,5 +336,23 @@ ModelClassification classifyModel(const std::string& rawName, int boneCount, boo
     }
     out.themeIndex = classifyTheme(clean);
     out.pretty = prettifyAssetId(rawName);
+    return out;
+}
+
+EffectClassification classifyEffect(const std::string& rawName) {
+    std::string clean = stripExt(toLower(rawName));
+    if (clean.rfind("fx/", 0) == 0) clean = clean.substr(3);
+    EffectClassification out;
+    out.categoryIndex = 9; // Misc
+    for (const auto& rule : effectCategoryRules()) {
+        if (std::regex_search(clean, rule.rx)) {
+            out.categoryIndex = rule.index;
+            break;
+        }
+    }
+    out.themeIndex = classifyTheme(clean);
+    size_t slash = clean.rfind('/');
+    std::string base = (slash == std::string::npos) ? clean : clean.substr(slash + 1);
+    out.pretty = prettifyAssetId(base);
     return out;
 }

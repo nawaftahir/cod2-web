@@ -20,15 +20,27 @@ describe('route registry and aliases', () => {
     });
   });
 
-  it('resolves all workspace aliases when disabled routes are inspected', () => {
-    expect(resolveFeaturePath('/xmodel-gallery', true).feature).toBe('models');
-    expect(resolveFeaturePath('/models/vehicle_sherman', true)).toEqual({
+  it('resolves all workspace aliases including enabled effects routes', () => {
+    expect(resolveFeaturePath('/xmodel-gallery', false).feature).toBe('models');
+    // A malformed address opens the page instead of throwing
+    expect(resolveFeaturePath('/textures/%', false).inlineAssetId).toBe('%');
+    expect(resolveFeaturePath('/models/vehicle_sherman', false)).toEqual({
       feature: 'models',
       matchedPath: '/models',
       inlineAssetId: 'vehicle_sherman',
     });
-    expect(resolveFeaturePath('/fx', true).feature).toBe('effects');
-    expect(resolveFeaturePath('/fx-gallery', true).feature).toBe('effects');
+    expect(resolveFeaturePath('/effects', false).feature).toBe('effects');
+    expect(resolveFeaturePath('/fx', false)).toEqual({
+      feature: 'effects',
+      matchedPath: '/fx',
+      inlineAssetId: null,
+    });
+    expect(resolveFeaturePath('/fx-gallery', false).feature).toBe('effects');
+    expect(resolveFeaturePath('/effects/explosions/grenadeexp_default', false)).toEqual({
+      feature: 'effects',
+      matchedPath: '/effects',
+      inlineAssetId: 'explosions/grenadeexp_default',
+    });
     expect(resolveFeaturePath('/demos', true).feature).toBe('demo');
     expect(resolveFeaturePath('/mvm', true).feature).toBe('studio');
   });

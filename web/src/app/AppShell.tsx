@@ -1,4 +1,4 @@
-import { For, Loading, Show, createSignal, lazy, onSettled } from 'solid-js';
+import { Errored, For, Loading, Show, createSignal, lazy, onSettled } from 'solid-js';
 import {
   ENABLED_FEATURES,
   activeFeature,
@@ -14,6 +14,7 @@ import {
   openModModal,
 } from '../lib/sources';
 import { BrandLogo, IconPlus, IconSearch } from '../components/Icons';
+import { Tooltip } from '../components/Tooltip';
 import { TexturesView } from '../features/textures/TexturesView';
 
 const ModModal = lazy(() => import('./ModModal').then((m) => ({ default: m.ModModal })));
@@ -21,6 +22,7 @@ const CommandPalette = lazy(() =>
   import('../components/CommandPalette').then((m) => ({ default: m.CommandPalette })),
 );
 const ModelsView = lazy(() => import('../features/models/ModelsView'));
+const EffectsView = lazy(() => import('../features/effects/EffectsView'));
 
 function bindShellShortcuts(togglePalette: () => void): () => void {
   const onKey = (e: KeyboardEvent) => {
@@ -39,6 +41,26 @@ function bindShellShortcuts(togglePalette: () => void): () => void {
   };
   window.addEventListener('keydown', onKey);
   return () => window.removeEventListener('keydown', onKey);
+}
+
+/** Shown when a page breaks or its code could not be downloaded, as after a new release. */
+function PageError(props: { error: unknown }) {
+  return (
+    <div
+      role="alert"
+      class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-[13px]"
+    >
+      <p>This page could not be shown.</p>
+      <code class="max-w-full text-[12px] break-words text-red">{String(props.error)}</code>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        class="inline-flex h-8 items-center rounded border border-border bg-bg-2 px-2.5 text-text-1 hover:text-text-0"
+      >
+        Reload
+      </button>
+    </div>
+  );
 }
 
 export function AppShell() {
@@ -63,7 +85,9 @@ export function AppShell() {
             class="flex shrink-0 items-center gap-2.5 text-text-0 no-underline"
           >
             <BrandLogo size={26} />
-            <span class="text-[16px] font-semibold tracking-tight text-text-0">CoD2 Studio</span>
+            <span class="hidden text-[16px] font-semibold tracking-tight text-text-0 sm:inline">
+              CoD2 Studio
+            </span>
           </a>
 
           <Show when={ENABLED_FEATURES.length > 0}>
@@ -93,6 +117,7 @@ export function AppShell() {
             type="button"
             onClick={() => setCmdOpen(true)}
             title="Open command palette (Ctrl+K)"
+            aria-label="Open command palette"
             class="inline-flex h-8 items-center gap-2 rounded border border-border bg-bg-2 px-2.5 text-[13px] text-text-1 transition-[background-color,border-color,color] duration-150 hover:border-border-strong hover:bg-bg-3 hover:text-text-0"
           >
             <IconSearch />
@@ -104,6 +129,7 @@ export function AppShell() {
             type="button"
             onClick={() => openModModal()}
             title="Load custom mod or map .iwd archives"
+            aria-label="Load mod .iwd files"
             class={`inline-flex h-8 items-center gap-1.5 rounded border px-2.5 text-[13px] transition-[background-color,border-color,color] duration-150 ${
               customIwds().length > 0
                 ? 'border-accent/50 bg-accent/10 text-accent hover:bg-accent/15'
@@ -111,26 +137,41 @@ export function AppShell() {
             }`}
           >
             <IconPlus />
-            <span>{customIwds().length > 0 ? `Mods (${customIwds().length})` : 'Mod .iwd'}</span>
+            <span class="hidden sm:inline">
+              {customIwds().length > 0 ? `Mods (${customIwds().length})` : 'Mod .iwd'}
+            </span>
           </button>
         </div>
       </header>
 
       <main class="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <Show when={activeFeature() === 'textures'}>
-          <TexturesView />
-        </Show>
-        <Show when={activeFeature() === 'models'}>
-          <Loading
-            fallback={
-              <div class="flex flex-1 items-center justify-center text-[13px] text-text-1">
-                Loading XModel 3D Studio...
-              </div>
-            }
-          >
-            <ModelsView />
-          </Loading>
-        </Show>
+        <Errored fallback={(err) => <PageError error={err()} />}>
+          <Show when={activeFeature() === 'textures'}>
+            <TexturesView />
+          </Show>
+          <Show when={activeFeature() === 'models'}>
+            <Loading
+              fallback={
+                <div class="flex flex-1 items-center justify-center text-[13px] text-text-1">
+                  Loading XModel 3D Studio...
+                </div>
+              }
+            >
+              <ModelsView />
+            </Loading>
+          </Show>
+          <Show when={activeFeature() === 'effects'}>
+            <Loading
+              fallback={
+                <div class="flex flex-1 items-center justify-center text-[13px] text-text-1">
+                  Loading Effects Studio...
+                </div>
+              }
+            >
+              <EffectsView />
+            </Loading>
+          </Show>
+        </Errored>
       </main>
 
       <Show when={modModalOpen()}>
@@ -138,6 +179,8 @@ export function AppShell() {
           <ModModal onClose={closeModModal} />
         </Loading>
       </Show>
+
+      <Tooltip />
 
       <Show when={cmdOpen()}>
         <Loading>

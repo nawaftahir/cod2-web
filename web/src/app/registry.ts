@@ -34,7 +34,7 @@ export const FEATURES: readonly FeatureDef[] = [
     aliases: ['/fx', '/fx-gallery'],
     label: 'Effects',
     description: 'Real-time .efx particle previewer and live editor',
-    enabled: false,
+    enabled: true,
   },
   {
     id: 'demo',
@@ -75,6 +75,15 @@ export function featureById(id: FeatureId): FeatureDef {
   return FEATURES.find((f) => f.id === id) ?? FEATURES[0];
 }
 
+/** A malformed escape (`/textures/%`) stays as it is instead of throwing. */
+function safeDecode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
 /**
  * Resolves any canonical path, first-class alias (`/iwi-gallery`, `/xmodel-gallery`, `/fx`),
  * or inline asset route (`/models/<id>`, `/textures/<id>`) to its workspace feature.
@@ -95,7 +104,7 @@ export function resolveFeaturePath(pathname: string, includeDisabled = false): R
         };
       }
       if (candidate !== '/' && norm.startsWith(`${candidate}/`)) {
-        const rest = decodeURIComponent(norm.slice(candidate.length + 1));
+        const rest = safeDecode(norm.slice(candidate.length + 1));
         return {
           feature: feat.id,
           matchedPath: candidate,
@@ -118,11 +127,11 @@ export function resolveFeaturePath(pathname: string, includeDisabled = false): R
 export function normalizeLegacySearch(search: string, inlineAssetId: string | null): string {
   const params = new URLSearchParams(search);
   const legacyView = params.get('view');
-  if (legacyView && !params.has('inspect')) {
+  if (legacyView && !params.has('inspect') && !params.has('fx')) {
     params.set('inspect', legacyView);
     params.delete('view');
   }
-  if (inlineAssetId && !params.has('inspect')) {
+  if (inlineAssetId && !params.has('inspect') && !params.has('fx')) {
     params.set('inspect', inlineAssetId);
   }
   const str = params.toString();

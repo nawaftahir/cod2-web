@@ -16,8 +16,16 @@ struct ModelClassification {
     std::string pretty;
 };
 
+struct EffectClassification {
+    int categoryIndex = 0;
+    int themeIndex = 0;
+    std::string pretty;
+};
+
 const std::vector<std::string>& textureTypeNames();
 const std::vector<std::string>& modelCategoryNames();
+const std::vector<std::string>& effectCategoryNames();
+const std::vector<std::string>& effectElementTypeNames();
 const std::vector<std::string>& themeNames();
 const std::vector<std::string>& iwiFormatNames();
 
@@ -30,3 +38,4 @@ TexClassification classifyTexture(const std::string& rawName,
                                   const std::vector<std::pair<std::string, std::string>>& matSlots);
 
 ModelClassification classifyModel(const std::string& rawName, int boneCount, bool skinned);
+EffectClassification classifyEffect(const std::string& rawName);

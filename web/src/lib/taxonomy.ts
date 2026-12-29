@@ -28,6 +28,38 @@ export const MODEL_CATEGORIES = [
 
 export type ModelCategoryName = (typeof MODEL_CATEGORIES)[number];
 
+export const EFFECT_CATEGORIES = [
+  'Explosions',
+  'Impacts',
+  'Fire',
+  'Smoke',
+  'Dust & Weather',
+  'Muzzle & Weapons',
+  'Props & Debris',
+  'Distortion',
+  'Ambient & Water',
+  'Misc',
+] as const;
+
+export type EffectCategoryName = (typeof EFFECT_CATEGORIES)[number];
+
+export const EFX_ELEMENT_TYPES = [
+  'Particle',
+  'Line',
+  'Tail',
+  'Cylinder',
+  'Emitter',
+  'Decal',
+  'OrientedParticle',
+  'FxRunner',
+  'Light',
+  'CameraShake',
+  'Flash',
+  'Cloud',
+] as const;
+
+export type EfxElementTypeLabel = (typeof EFX_ELEMENT_TYPES)[number];
+
 export const THEMES = [
   '',
   'Egypt / North Africa',
@@ -161,6 +193,21 @@ const MODEL_CATEGORY_RULES: readonly { index: number; rx: RegExp }[] = [
   },
 ];
 
+const EFFECT_CATEGORY_RULES: readonly { index: number; rx: RegExp }[] = [
+  { index: 7, rx: /(^distortion\/|heat|shimmer|refract)/i },
+  {
+    index: 0,
+    rx: /(^(explosions|cannon)\/|explosion|grenadeexp|artillery|mortar|flak88|bomb_|shockwave)/i,
+  },
+  { index: 1, rx: /(^impacts\/|_impact\b|bullethit|flesh_hit|metal_hit|spark_impact)/i },
+  { index: 2, rx: /(^fire\/|flame|ember|burning|torch|candle|oil_fire|fireball)/i },
+  { index: 3, rx: /(^smoke\/|smokebank|fogbank|smoke_|_smoke\b|steam|cold_breath)/i },
+  { index: 4, rx: /(^dust\/|snow|rain|wind|trenchdust|sandstorm|ash_|leaf_|weather)/i },
+  { index: 5, rx: /(^(muzzleflashes|shellejects)\/|muzzle|tracer|shelleject|brass|flare)/i },
+  { index: 6, rx: /(^props\/|debris|splinter|rubble|gib_|glass_shatter|wood_break)/i },
+  { index: 8, rx: /(water|splash|froth|spray|waterfall|river|bubble|drip|boat_|wave|ocean)/i },
+];
+
 export function stripAssetExtension(raw: string): string {
   return raw.replace(/\.(iwi|efx|d3dbsp)$/i, '');
 }
@@ -250,5 +297,28 @@ export function classifyModel(
     categoryIndex,
     themeIndex: classifyTheme(clean),
     pretty: prettifyAssetId(rawName),
+  };
+}
+
+export function classifyEffect(rawName: string): {
+  categoryIndex: number;
+  themeIndex: number;
+  pretty: string;
+} {
+  let clean = stripAssetExtension(rawName.toLowerCase());
+  if (clean.startsWith('fx/')) clean = clean.slice(3);
+  let categoryIndex = 9;
+  for (const rule of EFFECT_CATEGORY_RULES) {
+    if (rule.rx.test(clean)) {
+      categoryIndex = rule.index;
+      break;
+    }
+  }
+  const slash = clean.lastIndexOf('/');
+  const base = slash >= 0 ? clean.slice(slash + 1) : clean;
+  return {
+    categoryIndex,
+    themeIndex: classifyTheme(clean),
+    pretty: prettifyAssetId(base),
   };
 }

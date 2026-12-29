@@ -7,6 +7,7 @@ const assetsDir = join(root, '.assets-dist');
 const distDir = join(root, 'web', 'dist');
 
 const TEXTURES_GRID_BROTLI_BUDGET_KB = 90;
+const EFFECTS_MANIFEST_BROTLI_BUDGET_KB = 40;
 const INITIAL_JS_GZIP_BUDGET_KB = 35;
 const INITIAL_CSS_GZIP_BUDGET_KB = 10;
 
@@ -83,6 +84,83 @@ function auditSidecar(filename, label) {
   );
 }
 
+function auditEffectsManifest(filename, brotliBudgetKb) {
+  const path = join(assetsDir, 'manifests', filename);
+  if (!existsSync(path)) {
+    console.log(`[audit] ${filename}: not generated yet.`);
+    return;
+  }
+  const rawBuf = readFileSync(path);
+  const data = JSON.parse(rawBuf.toString('utf8'));
+  const items = Array.isArray(data.items) ? data.items : [];
+  const brBytes = brotliSize(rawBuf);
+  const gzBytes = gzipSync(rawBuf, { level: 9 }).byteLength;
+  const brKb = brBytes / 1024;
+
+  let invalidTuples = 0;
+  for (const item of items) {
+    if (!Array.isArray(item) || item.length < 17 || typeof item[0] !== 'string') {
+      invalidTuples++;
+    }
+  }
+
+  console.log(
+    `[audit] ${filename}: ${items.length} effects | raw ${formatKb(rawBuf.byteLength)} | gz ${formatKb(gzBytes)} | br ${formatKb(brBytes)} (budget <= ${brotliBudgetKb} KB br)`,
+  );
+
+  if (items.length === 0) {
+    console.error(`[audit] FAIL: ${filename} contains 0 effects`);
+    failures++;
+  }
+  if (invalidTuples > 0) {
+    console.error(`[audit] FAIL: ${filename} has ${invalidTuples} malformed tuple(s)`);
+    failures += invalidTuples;
+  }
+  if (brKb > brotliBudgetKb) {
+    console.error(
+      `[audit] FAIL: ${filename} Brotli size ${brKb.toFixed(1)} KB exceeds ${brotliBudgetKb} KB budget`,
+    );
+    failures++;
+  }
+}
+
+/** The exporter (C++) and the site (TypeScript, for mods) must sort assets the same way. */
+async function auditTaxonomy() {
+  const taxonomy = await import('../web/src/lib/taxonomy.ts');
+  const checks = [
+    ['textures-grid.json', (it) => [it[8], taxonomy.classifyTheme(it[0])]],
+    [
+      'models-grid.json',
+      (it) => {
+        const c = taxonomy.classifyModel(it[0], it[9], it[12] === 1);
+        return [`${it[3]}/${it[4]}`, `${c.categoryIndex}/${c.themeIndex}`];
+      },
+    ],
+    [
+      'effects.json',
+      (it) => {
+        const c = taxonomy.classifyEffect(it[0]);
+        return [`${it[2]}/${it[3]}`, `${c.categoryIndex}/${c.themeIndex}`];
+      },
+    ],
+  ];
+  for (const [filename, compare] of checks) {
+    const path = join(assetsDir, 'manifests', filename);
+    if (!existsSync(path)) continue;
+    const { items } = JSON.parse(readFileSync(path, 'utf8'));
+    const wrong = items.filter((it) => {
+      const [exported, site] = compare(it);
+      return exported !== site;
+    });
+    if (wrong.length === 0) continue;
+    const names = wrong.slice(0, 5).map((it) => it[0]);
+    console.error(
+      `[audit] FAIL: ${filename}: ${wrong.length} item(s) sorted differently by the site, such as ${names.join(', ')}. Export again, or align taxonomy.cpp and taxonomy.ts`,
+    );
+    failures++;
+  }
+}
+
 function auditWebDist() {
   const assets = join(distDir, 'assets');
   if (!existsSync(assets)) {
@@ -132,9 +210,10 @@ auditSidecar('models-refs.json', 'model reverse-refs');
 auditSidecar('xanims.json', 'xanims index');
 auditReport('models-report.json');
 
-auditSidecar('effects.json', 'effects catalog');
+auditEffectsManifest('effects.json', EFFECTS_MANIFEST_BROTLI_BUDGET_KB);
 auditReport('effects-report.json');
 
+await auditTaxonomy();
 auditWebDist();
 
 if (failures > 0) {

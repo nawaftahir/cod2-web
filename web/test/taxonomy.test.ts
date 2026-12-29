@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  EFFECT_CATEGORIES,
+  EFX_ELEMENT_TYPES,
   MODEL_CATEGORIES,
   TEXTURE_TYPES,
   THEMES,
+  classifyEffect,
   classifyModel,
   classifyTexture,
   classifyTheme,
@@ -27,6 +30,17 @@ describe('canonical taxonomy contract', () => {
     expect(THEMES[0]).toBe('');
     expect(THEMES[1]).toBe('Egypt / North Africa');
     expect(THEMES[6]).toBe('Toujane');
+
+    expect(EFFECT_CATEGORIES).toHaveLength(10);
+    expect(EFFECT_CATEGORIES[0]).toBe('Explosions');
+    expect(EFFECT_CATEGORIES[1]).toBe('Impacts');
+    expect(EFFECT_CATEGORIES[9]).toBe('Misc');
+
+    expect(EFX_ELEMENT_TYPES).toHaveLength(12);
+    expect(EFX_ELEMENT_TYPES[0]).toBe('Particle');
+    expect(EFX_ELEMENT_TYPES[5]).toBe('Decal');
+    expect(EFX_ELEMENT_TYPES[8]).toBe('Light');
+    expect(EFX_ELEMENT_TYPES[11]).toBe('Cloud');
   });
 
   it('classifies textures using material semantics first, then filename rules', () => {
@@ -75,5 +89,25 @@ describe('canonical taxonomy contract', () => {
     expect(isStockArchiveName('localized_english_iw11.iwd')).toBe(true);
     expect(isStockArchiveName('zpam408.iwd')).toBe(false);
     expect(isStockArchiveName('verindra_mod.iwd')).toBe(false);
+  });
+
+  it('classifies effects with exact category and theme parity', () => {
+    expect(classifyEffect('explosions/grenadeexp_default')).toEqual({
+      categoryIndex: 0,
+      themeIndex: 0,
+      pretty: 'Grenadeexp Default',
+    });
+    expect(classifyEffect('impacts/small_brick').categoryIndex).toBe(1);
+    expect(classifyEffect('fire/tank_fire_engine').categoryIndex).toBe(2);
+    expect(classifyEffect('smoke/thin_black_smoke_m').categoryIndex).toBe(3);
+    expect(classifyEffect('dust/dust_wind_eldaba')).toEqual({
+      categoryIndex: 4,
+      themeIndex: 1,
+      pretty: 'Dust Wind Eldaba',
+    });
+    expect(classifyEffect('muzzleflashes/heavy').categoryIndex).toBe(5);
+    expect(classifyEffect('props/brick_debris').categoryIndex).toBe(6);
+    expect(classifyEffect('distortion/heat_shimmer').categoryIndex).toBe(7);
+    expect(classifyEffect('misc/boat_splash1_higgins').categoryIndex).toBe(8);
   });
 });

@@ -2,10 +2,16 @@
 
 #include "core/vfs.hpp"
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
+
+struct EfxElementRef {
+    int selfSpanMs = 0;
+    std::vector<std::string> childPaths;
+};
 
 struct EfxSummary {
     std::string path;   // e.g. "fx/explosions/grenadeexp_default.efx"
@@ -13,10 +19,17 @@ struct EfxSummary {
     std::string source;
     int elCount = 0;
     uint32_t elMask = 0;
+    std::array<int, 12> elTypeCounts{};
     int estDurationMs = 0;
-    std::vector<std::string> materials; // lowercase material names
-    std::vector<std::string> models;    // lowercase xmodel ids (without xmodel/)
-    std::vector<std::string> children;  // normalized fx/... paths
+    int treeDurationMs = 0;
+    bool looping = false;
+    int loopDelayMs = 0;
+    std::vector<std::string> materials;   // lowercase material names
+    std::vector<std::string> models;      // lowercase xmodel ids (without xmodel/)
+    std::vector<std::string> children;    // normalized fx/... paths
+    std::vector<std::string> childNames;  // effect IDs ("explosions/...")
+    std::vector<std::string> parentNames; // parent effect IDs
+    std::vector<std::string> maps;        // stock MP map names ("mp_toujane")
 };
 
 struct EfxScanResult {

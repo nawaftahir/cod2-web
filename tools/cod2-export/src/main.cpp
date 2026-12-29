@@ -29,6 +29,26 @@ namespace fs = std::filesystem;
 
 namespace {
 
+// Checksum of every file a model thumbnail is drawn from, in a fixed order
+uint32_t modelThumbChecksum(const Vfs& vfs, const std::string& modelPath, const XModelLodDef& lod,
+                            const std::map<std::string, MaterialRenderInfo>& materialInfo) {
+    uint32_t sum = 2166136261u;
+    auto add = [&](const std::string& path) {
+        sum = (sum ^ vfs.metaOf(path).checksum) * 16777619u;
+    };
+    add(modelPath);
+    add("xmodelparts/" + lod.name);
+    add("xmodelsurfs/" + lod.name);
+    for (const auto& name : lod.materials) {
+        std::string key = Vfs::normalize(name);
+        add("materials/" + key);
+        auto it = materialInfo.find(key);
+        if (it == materialInfo.end()) continue;
+        for (const auto& slot : it->second.slots) add("images/" + slot.second + ".iwi");
+    }
+    return sum;
+}
+
 struct CliOpts {
     std::string basepath;
     std::string outdir = ".assets-dist";
@@ -225,21 +245,10 @@ int runInspectVfs(int argc, char** argv) {
     return 0;
 }
 
-int runTextures(int argc, char** argv) {
-    CliOpts o = parseOpts(argc, argv);
-    if (o.help) {
-        printUsage();
-        return 0;
-    }
-
+int runTexturesWithContext(const Vfs& vfs,
+                           const TextureReverseRefs& refs,
+                           const CliOpts& o) {
     auto t0 = std::chrono::steady_clock::now();
-    Vfs vfs;
-    if (!loadVfsFromOpts(vfs, o)) return 1;
-
-    std::printf("[refs] scanning fx/**/*.efx, maps/mp/*.d3dbsp, materials/*, and xmodel/*...\n");
-    EfxScanResult efx = scanEffects(vfs);
-    BspMapRefs bsp = scanBspMapRefs(vfs);
-    TextureReverseRefs refs = scanAllReverseRefs(vfs, efx, bsp);
 
     std::vector<std::string> files;
     for (const auto& p : vfs.listPrefix("images/")) {
@@ -547,6 +556,23 @@ int runTextures(int argc, char** argv) {
     return okCount.load() > 0 && failCount.load() == 0 ? 0 : (okCount.load() > 0 ? 0 : 2);
 }
 
+int runTextures(int argc, char** argv) {
+    CliOpts o = parseOpts(argc, argv);
+    if (o.help) {
+        printUsage();
+        return 0;
+    }
+
+    Vfs vfs;
+    if (!loadVfsFromOpts(vfs, o)) return 1;
+
+    std::printf("[refs] scanning fx/**/*.efx, maps/mp/*.d3dbsp, materials/*, and xmodel/*...\n");
+    EfxScanResult efx = scanEffects(vfs);
+    BspMapRefs bsp = scanBspMapRefs(vfs);
+    TextureReverseRefs refs = scanAllReverseRefs(vfs, efx, bsp);
+    return runTexturesWithContext(vfs, refs, o);
+}
+
 size_t exportXAnimsManifest(const Vfs& vfs, const std::string& outdir) {
     auto t0 = std::chrono::steady_clock::now();
     std::vector<std::string> files;
@@ -789,8 +815,9 @@ int runModelsWithContext(const Vfs& vfs,
         std::string relThumb = "thumbs/models/" + sanitizeFilename(id) + ext;
         fs::path diskThumb = fs::path(o.outdir) / relThumb;
         std::string cacheKey = "mdl:" + id;
+        uint32_t checksum = modelThumbChecksum(vfs, vpath, def.lods[0], refs.materialInfo);
         bool fresh = o.incremental &&
-                     cache.isFresh(cacheKey, settingsKey, meta.source, meta.checksum, meta.size,
+                     cache.isFresh(cacheKey, settingsKey, meta.source, checksum, meta.size,
                                    diskThumb);
 
         if (fresh) {
@@ -805,7 +832,7 @@ int runModelsWithContext(const Vfs& vfs,
                 return;
             }
             if (o.incremental) {
-                cache.put(cacheKey, settingsKey, meta.source, meta.checksum, meta.size);
+                cache.put(cacheKey, settingsKey, meta.source, checksum, meta.size);
             }
         }
 
@@ -1009,6 +1036,203 @@ int runModels(int argc, char** argv) {
     return runModelsWithContext(vfs, efx, bsp, refs, o);
 }
 
+int runEffectsWithContext(const EfxScanResult& efx,
+                          const TextureReverseRefs& refs,
+                          const CliOpts& o) {
+    auto t0 = std::chrono::steady_clock::now();
+
+    std::error_code ec;
+    fs::create_directories(fs::path(o.outdir) / "manifests", ec);
+
+    std::vector<const EfxSummary*> items;
+    items.reserve(efx.effects.size());
+    for (const auto& e : efx.effects) items.push_back(&e);
+    std::sort(items.begin(), items.end(),
+              [](const EfxSummary* a, const EfxSummary* b) { return a->name < b->name; });
+    if (o.limit > 0 && static_cast<int>(items.size()) > o.limit) {
+        items.resize(static_cast<size_t>(o.limit));
+    }
+
+    std::vector<std::string> sources;
+    std::map<std::string, int> sourceIndex;
+    std::vector<int> itemSourceIdx(items.size(), 0);
+    for (size_t i = 0; i < items.size(); ++i) {
+        auto [it, inserted] = sourceIndex.emplace(items[i]->source, static_cast<int>(sources.size()));
+        if (inserted) sources.push_back(items[i]->source);
+        itemSourceIdx[i] = it->second;
+    }
+
+    // Tuple: [id, pretty, cat, theme, src, elCount, elMask, durMs, selfDurMs, looping, loopDelayMs,
+    //         mats, texs, models, children, parents, maps]
+    std::string json;
+    json.reserve(items.size() * 256 + 1024);
+    json += "{\"version\":2,\"categories\":";
+    writeJsonStringArray(json, effectCategoryNames());
+    json += ",\"themes\":";
+    writeJsonStringArray(json, themeNames());
+    json += ",\"sources\":";
+    writeJsonStringArray(json, sources);
+    json += ",\"elementTypes\":";
+    writeJsonStringArray(json, effectElementTypeNames());
+    json += ",\"items\":[";
+
+    std::vector<size_t> byCat(effectCategoryNames().size(), 0);
+    std::array<size_t, 12> byElType{};
+    size_t okCount = 0;
+    size_t loopingCount = 0;
+    size_t withChildrenCount = 0;
+    size_t withModelsCount = 0;
+    size_t withDecalsCount = 0;
+    size_t withLightsCount = 0;
+
+    for (size_t i = 0; i < items.size(); ++i) {
+        const EfxSummary& sum = *items[i];
+        EffectClassification cls = classifyEffect(sum.name);
+
+        if (cls.categoryIndex >= 0 && static_cast<size_t>(cls.categoryIndex) < byCat.size()) {
+            ++byCat[static_cast<size_t>(cls.categoryIndex)];
+        }
+        for (size_t b = 0; b < 12; ++b) {
+            byElType[b] += static_cast<size_t>(sum.elTypeCounts[b]);
+        }
+        if (sum.looping) ++loopingCount;
+        if (!sum.childNames.empty()) ++withChildrenCount;
+        if (!sum.models.empty()) ++withModelsCount;
+        if ((sum.elMask & (1u << 5)) != 0) ++withDecalsCount;
+        if ((sum.elMask & (1u << 8)) != 0) ++withLightsCount;
+
+        std::set<std::string> texSet;
+        for (const auto& mat : sum.materials) {
+            auto mit = refs.materialInfo.find(mat);
+            if (mit == refs.materialInfo.end()) continue;
+            for (const auto& [slot, tid] : mit->second.slots) {
+                (void)slot;
+                texSet.insert(tid);
+            }
+        }
+        std::vector<std::string> texs(texSet.begin(), texSet.end());
+
+        if (i) json.push_back(',');
+        json.push_back('[');
+        writeJsonString(json, sum.name);
+        json.push_back(',');
+        writeJsonString(json, cls.pretty);
+
+        char nums[192];
+        std::snprintf(nums, sizeof(nums), ",%d,%d,%d,%d,%u,%d,%d,%d,%d,",
+                      cls.categoryIndex, cls.themeIndex, itemSourceIdx[i], sum.elCount, sum.elMask,
+                      sum.treeDurationMs, sum.estDurationMs, sum.looping ? 1 : 0, sum.loopDelayMs);
+        json += nums;
+
+        writeJsonStringArray(json, sum.materials);
+        json.push_back(',');
+        writeJsonStringArray(json, texs);
+        json.push_back(',');
+        writeJsonStringArray(json, sum.models);
+        json.push_back(',');
+        writeJsonStringArray(json, sum.childNames);
+        json.push_back(',');
+        writeJsonStringArray(json, sum.parentNames);
+        json.push_back(',');
+        writeJsonStringArray(json, sum.maps);
+        json.push_back(']');
+        ++okCount;
+    }
+    json += "]}\n";
+
+    fs::path outPath = fs::path(o.outdir) / "manifests" / "effects.json";
+    if (!writeFileAtomic(outPath, json)) {
+        std::fprintf(stderr, "error: failed to write %s\n", outPath.c_str());
+        return 1;
+    }
+
+    auto t1 = std::chrono::steady_clock::now();
+    double secs = std::chrono::duration<double>(t1 - t0).count();
+
+    std::string reportJson;
+    reportJson.reserve(2048);
+    char hdr[320];
+    std::snprintf(hdr, sizeof(hdr),
+                  "{\"version\":2,\"total\":%zu,\"ok\":%zu,\"failed\":0,"
+                  "\"looping\":%zu,\"withChildren\":%zu,\"withModels\":%zu,"
+                  "\"withDecals\":%zu,\"withLights\":%zu,\"durationSec\":%.2f,\"byCategory\":{",
+                  items.size(), okCount, loopingCount, withChildrenCount, withModelsCount,
+                  withDecalsCount, withLightsCount, secs);
+    reportJson += hdr;
+
+    bool firstC = true;
+    for (size_t i = 0; i < byCat.size(); ++i) {
+        if (byCat[i] == 0) continue;
+        if (!firstC) reportJson.push_back(',');
+        firstC = false;
+        writeJsonString(reportJson, effectCategoryNames()[i]);
+        reportJson += ":" + std::to_string(byCat[i]);
+    }
+    reportJson += "},\"byElementType\":{";
+    bool firstE = true;
+    for (size_t i = 0; i < 12; ++i) {
+        if (byElType[i] == 0) continue;
+        if (!firstE) reportJson.push_back(',');
+        firstE = false;
+        writeJsonString(reportJson, effectElementTypeNames()[i]);
+        reportJson += ":" + std::to_string(byElType[i]);
+    }
+    reportJson += "},\"failures\":[]}\n";
+
+    fs::path reportPath = fs::path(o.outdir) / "manifests" / "effects-report.json";
+    writeFileAtomic(reportPath, reportJson);
+
+    std::printf("[effects]  done in %.2fs: %zu ok (%zu looping, %zu w/ children) | manifest=%.1f KB\n",
+                secs, okCount, loopingCount, withChildrenCount, json.size() / 1024.0);
+    return okCount > 0 ? 0 : 2;
+}
+
+int runEffects(int argc, char** argv) {
+    CliOpts o = parseOpts(argc, argv);
+    if (o.help) {
+        printUsage();
+        return 0;
+    }
+
+    Vfs vfs;
+    if (!loadVfsFromOpts(vfs, o)) return 1;
+
+    std::printf("[refs] scanning fx/**/*.efx, maps/**/*.gsc, and materials/*...\n");
+    EfxScanResult efx = scanEffects(vfs);
+    BspMapRefs emptyBsp;
+    TextureReverseRefs refs = scanAllReverseRefs(vfs, efx, emptyBsp);
+    return runEffectsWithContext(efx, refs, o);
+}
+
+int runAll(int argc, char** argv) {
+    CliOpts o = parseOpts(argc, argv);
+    if (o.help) {
+        printUsage();
+        return 0;
+    }
+
+    auto t0 = std::chrono::steady_clock::now();
+    Vfs vfs;
+    if (!loadVfsFromOpts(vfs, o)) return 1;
+
+    std::printf("[refs] scanning fx/**/*.efx, maps/mp/*.d3dbsp, maps/**/*.gsc, materials/*, and xmodel/*...\n");
+    EfxScanResult efx = scanEffects(vfs);
+    BspMapRefs bsp = scanBspMapRefs(vfs);
+    TextureReverseRefs refs = scanAllReverseRefs(vfs, efx, bsp);
+
+    int rc = runTexturesWithContext(vfs, refs, o);
+    if (rc != 0) return rc;
+    rc = runModelsWithContext(vfs, efx, bsp, refs, o);
+    if (rc != 0) return rc;
+    rc = runEffectsWithContext(efx, refs, o);
+    if (rc != 0) return rc;
+
+    auto t1 = std::chrono::steady_clock::now();
+    double secs = std::chrono::duration<double>(t1 - t0).count();
+    std::printf("[all]      completed textures, models, and effects in %.2fs\n", secs);
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1024,10 +1248,8 @@ int main(int argc, char** argv) {
     if (cmd == "inspect-vfs") return runInspectVfs(argc, argv);
     if (cmd == "textures") return runTextures(argc, argv);
     if (cmd == "models") return runModels(argc, argv);
-    if (cmd == "effects" || cmd == "all") {
-        std::fprintf(stderr, "subcommand '%s' is not implemented yet.\n", cmd.c_str());
-        return 2;
-    }
+    if (cmd == "effects") return runEffects(argc, argv);
+    if (cmd == "all") return runAll(argc, argv);
     std::fprintf(stderr, "unknown command: %s\n", cmd.c_str());
     printUsage();
     return 1;

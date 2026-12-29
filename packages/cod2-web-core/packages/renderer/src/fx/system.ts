@@ -68,6 +68,8 @@ const MAX_CATCH_UP_MS = 10_000;
 const MAX_DEPTH = 6;
 /** Most particles alive at once; spawns beyond are dropped. */
 const MAX_PARTICLES = 4000;
+/** Not the game's: effects started by runners in one step, so one that plays itself can't hang the page. */
+const MAX_RUNS = 1000;
 /** The attached handles kept at least before the ones that own nothing are dropped (`pruneAttached`). */
 const ATTACHED_PRUNE_MIN = 256;
 
@@ -146,7 +148,10 @@ export class FxSystem {
     private readonly modelMaterials: ModelMaterials;
     private readonly loading = new Map<string, Promise<FxEffectDef | null>>();
     /** `duration` of effects. */
-    private readonly durations = new WeakMap<FxEffectDef, number[]>();
+    private runs = 0;
+    private durations = new WeakMap<FxEffectDef, number[]>();
+    /** Not the game's: texts played in place of the files (`overrideEffect`). */
+    private readonly overrides = new Map<string, string>();
     private readonly defs = new Map<string, FxEffectDef | null>();
     private readonly batches = new Map<string, Promise<FxSpriteBatch | null>>();
     private readonly liveBatches: FxSpriteBatch[] = [];
@@ -225,12 +230,30 @@ export class FxSystem {
                 console.warn(`${path}: ${error instanceof Error ? error.message : String(error)}`);
                 return null;
             }).then((def) => {
-                this.defs.set(path, def);
+                // Not a load that `overrideEffect` replaced meanwhile
+                if (this.loading.get(path) === p) {
+                    this.defs.set(path, def);
+                }
                 return def;
             });
             this.loading.set(path, p);
         }
         return p;
+    }
+
+    /** Not the game's: plays `text` in place of an effect's file (an editor's preview), null: the file again. `clear` first. */
+    overrideEffect(name: string, text: string | null): Promise<FxEffectDef | null> {
+        const path = efxPath(name);
+        if (text === null) {
+            this.overrides.delete(path);
+        } else {
+            this.overrides.set(path, text);
+        }
+        this.loading.delete(path);
+        this.defs.delete(path);
+        // The effects that play this one last as long as it does now
+        this.durations = new WeakMap();
+        return this.load(path);
     }
 
     /** Loads effects and every effect they play (runners, trails, impacts, deaths). */
@@ -255,7 +278,7 @@ export class FxSystem {
      * time it is registered, here once.
      */
     private async loadEffect(path: string): Promise<FxEffectDef | null> {
-        const text = await this.assets.fs.tryReadText(path);
+        const text = this.overrides.get(path) ?? await this.assets.fs.tryReadText(path);
         if (text === undefined) {
             this.assets.missing.add(path);
             this.print?.(`Effect file load failed: ${path}: file not found`);
@@ -639,6 +662,9 @@ export class FxSystem {
                 }
             }
             if (el.kind === 'runner') {
+                if (this.runs++ >= MAX_RUNS) {
+                    return;
+                }
                 if (depth + 1 < MAX_DEPTH && s.playFx.length) {
                     const f = new Frame();
                     frame.point(off, f.origin);
@@ -659,7 +685,7 @@ export class FxSystem {
                 continue;
             }
             if (el.kind === 'decal' && !this.marks) {
-                continue;
+                return;
             }
             if (this.particles.length >= MAX_PARTICLES) {
                 return;
@@ -902,6 +928,7 @@ export class FxSystem {
      * spawns beyond in this order).
      */
     private tick(t: number): void {
+        this.runs = 0;
         this.simTime = t;
         // The particles kept go to the other list; particles spawned meanwhile (children of now) are added to it
         const list = this.particles;
