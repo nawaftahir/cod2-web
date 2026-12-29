@@ -26,7 +26,7 @@ export const FEATURES: readonly FeatureDef[] = [
     aliases: ['/xmodel-gallery'],
     label: 'Models',
     description: 'XModel v20 catalog and CoD2 3D Studio',
-    enabled: false,
+    enabled: true,
   },
   {
     id: 'effects',

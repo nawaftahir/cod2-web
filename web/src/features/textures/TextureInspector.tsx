@@ -3,7 +3,7 @@ import { Portal } from '@solidjs/web';
 import { triggerDownload } from '../../lib/dds';
 import { readGameFile, vfsRevision } from '../../lib/sources';
 import { IconChevronLeft, IconChevronRight, IconClose } from '../../components/Icons';
-import { refsLoaded, textureRefs } from './store';
+import { refsLoaded, textureRefs, texturesByMaterial } from './store';
 import type { CubeFacesData } from './CubePreview3D';
 import type {
   CubeLayoutMode,
@@ -28,11 +28,17 @@ function defaultChannelFor(entry: TextureEntry): ChannelMode {
 }
 
 function bindInspectorKeys(
+  getDialogEl: () => HTMLDivElement | undefined,
   onClose: () => void,
   onPrev: () => void,
   onNext: () => void,
 ): () => void {
   const onKey = (e: KeyboardEvent) => {
+    const dialogEl = getDialogEl();
+    if (dialogEl) {
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      if (dialogs.length > 1 && dialogs[dialogs.length - 1] !== dialogEl) return;
+    }
     const tag = document.activeElement?.tagName;
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -74,6 +80,7 @@ export default function TextureInspector(props: {
   const [compareId, setCompareId] = createSignal<string | null>(null);
 
   let viewCanvasEl: HTMLCanvasElement | null = null;
+  let dialogEl: HTMLDivElement | undefined;
   let worker: Worker | null = null;
   let nextReqId = 1;
   const pending = new Map<
@@ -122,6 +129,7 @@ export default function TextureInspector(props: {
 
   onSettled(() => {
     const unbind = bindInspectorKeys(
+      () => dialogEl,
       () => props.onSelectId(null),
       () => {
         const p = prevItem();
@@ -232,23 +240,21 @@ export default function TextureInspector(props: {
   const entryRefs = createMemo(() => textureRefs()[props.entry.id]);
 
   const peers = createMemo<readonly MaterialPeer[]>(() => {
-    const refs = textureRefs();
     const myMats = entryRefs()?.mats;
     if (!myMats || myMats.length === 0) return [];
-    const matSet = new Set(myMats.map(([m]) => m));
+    const byMat = texturesByMaterial();
     const found: MaterialPeer[] = [];
     const seenIds = new Set<string>([props.entry.id]);
 
-    for (const [otherId, data] of Object.entries(refs)) {
-      if (seenIds.has(otherId) || !data.mats) continue;
-      for (const [m, slot] of data.mats) {
-        if (matSet.has(m)) {
-          seenIds.add(otherId);
-          found.push({ id: otherId, slot, material: m });
-          break;
-        }
+    for (const [m] of myMats) {
+      const candidates = byMat.get(m);
+      if (!candidates) continue;
+      for (const c of candidates) {
+        if (seenIds.has(c.id)) continue;
+        seenIds.add(c.id);
+        found.push({ id: c.id, slot: c.slot, material: m });
+        if (found.length >= 12) return found;
       }
-      if (found.length >= 12) break;
     }
     return found;
   });
@@ -339,6 +345,9 @@ export default function TextureInspector(props: {
         }}
       >
         <div
+          ref={(el) => {
+            dialogEl = el;
+          }}
           role="dialog"
           aria-modal="true"
           aria-label={`Inspect ${props.entry.id}`}

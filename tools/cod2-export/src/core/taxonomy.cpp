@@ -90,17 +90,17 @@ const std::vector<std::string> kIwiFormats = {
 
 const std::vector<Rule>& themeRules() {
     static const std::vector<Rule> rules = {
-        {1, std::regex(R"((^egypt|_egypt|elalamein|el_alamein|matmata|libya|tunisia|northafrica|_africa|africa_|desert|_dak\b|dak_|dak1|eldaba))",
+        {1, std::regex(R"((^egypt|_egypt|alamein|matmata|libya|tunisia|northafrica|afrca|africa|desert|moroccan|_dak\b|dak_|dak1|eldaba))",
                        std::regex::ECMAScript | std::regex::icase)},
         {3, std::regex(R"((^caen|_caen))", std::regex::ECMAScript | std::regex::icase)},
         {4, std::regex(R"((^duhoc|_duhoc|pointe))", std::regex::ECMAScript | std::regex::icase)},
         {5, std::regex(R"((^hill400|_hill400|bergstein))", std::regex::ECMAScript | std::regex::icase)},
         {6, std::regex(R"((^toujane|_toujane))", std::regex::ECMAScript | std::regex::icase)},
-        {7, std::regex(R"((^stalingrad|_stalingrad|^moscow|_moscow|_winter|winter_|_snow\b|snow_|russian|leningrad))",
+        {7, std::regex(R"((^stalingrad|_stalingrad|^moscow|_moscow|_winter|winter_|snow|russian|soviet|leningrad))",
                        std::regex::ECMAScript | std::regex::icase)},
         {8, std::regex(R"((_rhine|rhine_|germany|german_town|silotown))",
                        std::regex::ECMAScript | std::regex::icase)},
-        {2, std::regex(R"((_normandy|normandy_|newviller|coreviller|gully|_french|french_|carentan|burgundy|dawnville|brecourt|st_mere|villers))",
+        {2, std::regex(R"((normandy|newviller|coreviller|gully|beltot|french|carentan|burgundy|dawnville|brecourt|st_mere|villers))",
                        std::regex::ECMAScript | std::regex::icase)},
     };
     return rules;
@@ -132,23 +132,24 @@ const std::vector<Rule>& texTypeRules() {
 
 const std::vector<Rule>& modelCategoryRules() {
     static const std::vector<Rule> rules = {
-        {2, std::regex(R"((^viewmodel|viewhands|_vm(\b|_|$)))",
+        {0, std::regex(R"(^furniture_)", std::regex::ECMAScript | std::regex::icase)},
+        {2, std::regex(R"((^(viewmodel|viewhands)|(_viewmodel|_vm)(\b|_|$)))",
                        std::regex::ECMAScript | std::regex::icase)},
-        {5, std::regex(R"((^vehicle_|_vehicle|truck|tank|jeep|kubel|halftrack|tiger|panzer|sherman|crusader|t34|spitfire|stuka|plane|aircraft|boat|higgins|landingcraft|train|locomotive|wagon|armoredcar|sdkfz|horch|opel|willys|stuart|cromwell|matilda|churchill|motorcycle|bicycle|ambulance|staffcar|flakpanzer|artillery|howitzer|flak88))",
+        {4, std::regex(R"((^(head_|mp_head|helmet|mannequin_head|hat_|beret|cap_|ushanka)|(_helmet|_hat|_beret|_goggles)(\b|_|$)))",
                        std::regex::ECMAScript | std::regex::icase)},
-        {1, std::regex(R"((^weapon_|_weapon|grenade|rifle|pistol|kar98|mp40|mp44|thompson|garand|enfield|sten|bren|ppsh|pps42|mosin|springfield|luger|colt|webley|tt30|shotgun|bar_|mg42|mg34|bazooka|panzerschreck|panzerfaust|mortar|binocular|ammo_box|shell_casing))",
+        {3, std::regex(R"((^(character_|playerbody_|body_|mp_body)|(^|_)soldier|paratrooper|airborne))",
                        std::regex::ECMAScript | std::regex::icase)},
-        {4, std::regex(R"((^head_|^mp_head|helmet|hat_|beret|cap_|ushanka|goggles))",
+        {7, std::regex(R"((^(tree|brush_|grasstuft)|(_tree|_bush|_shrub|foliage|grass|palm|pine|oak|birch|hedge|vine|fern|plant_|weed|snowbush)))",
                        std::regex::ECMAScript | std::regex::icase)},
-        {3, std::regex(R"((^character_|^body_|^mp_body|soldier|german_|american_|british_|russian_|airborne|paratrooper))",
+        {9, std::regex(R"((^(fx$|fx_|gib_)|(_fx|_gib)(\b|_|$)|debris|rubble|shard|splinter|_piece\d*$|shellcasing|muzzle))",
                        std::regex::ECMAScript | std::regex::icase)},
-        {7, std::regex(R"((^tree|_tree|bush|shrub|foliage|grass|palm|pine|oak|birch|hedge|vine|fern|plant_|weed))",
+        {8, std::regex(R"((^(military_|mp_tntbomb|health_|sign_minefield|prop_flag_)|sandbag|barbedwire|dragonstooth|tntbomb|ammo|crate|radio|fieldphone|headset|microphone|tent|fueldrum|jerrycan|mine_|tripwire|canteen|backpack|pack_|equipment|grenade_bag))",
                        std::regex::ECMAScript | std::regex::icase)},
-        {9, std::regex(R"((^fx_|_fx(\b|_|$)|^gib_|_gib|shellcasing|muzzle|debris|chunk|splinter|rubble_piece))",
+        {1, std::regex(R"((^(weapon_|defaultweapon$|projectile_|prop_mortar|moscow_gun_positioin)|(_weapon|_shell)(\b|_|$)|grenade|rifle|pistol|kar98|mp40|mp44|thompson|garand|enfield|sten|bren|ppsh|pps42|pps43|mosin|springfield|luger|colt|webley|tt30|tokarev|shotgun|trenchgun|mg42|mg34|bazooka|panzerschreck|panzerfaust|mortar|binocular))",
                        std::regex::ECMAScript | std::regex::icase)},
-        {8, std::regex(R"((sandbag|barbedwire|ammo|crate|radio|fieldphone|tent|bunker_gear|crate_military|fueldrum|jerrycan|mine_|tripwire|canteen|pack_|backpack|equipment))",
+        {5, std::regex(R"((^(vehicle_|civiliancar_|artillery_|haycart|backdrop_.*destroyer)|_vehicle|truck|tank|jeep|kubel|halftrack|tiger|panzer|sherman|crusader|t34|spitfire|stuka|plane|aircraft|boat|destroyer|higgins|landingcraft|train|locomotive|wagon|armoredcar|sdkfz|horch|opel|willys|stuart|cromwell|matilda|churchill|motorcycle|bicycle|ambulance|staffcar|flakpanzer|flak88|flakveirling|flakvierling|artillery|howitzer|fuelcar|graincar|trollycar|trolleycar))",
                        std::regex::ECMAScript | std::regex::icase)},
-        {6, std::regex(R"((^door|_door|window|wall|roof|arch|bridge|fence|gate|stair|bunker|building|pillar|column|balcony|railing|chimney|shutter|beam|girder|streetlamp|lamppost|signpost))",
+        {6, std::regex(R"((^(door|window|wall|bunker|dome_|trenchframe|powerpole|awning_|railpipe|silo\d)|(_door|_window|_wall|_roof|_arch|_bridge|_fence|_gate|_stair|_bunker|churchdome|pipetower|trolleypole|lightpost|streetlamp|lamppost|signpost|balcony|railing|chimney|pillar|column)))",
                        std::regex::ECMAScript | std::regex::icase)},
     };
     return rules;

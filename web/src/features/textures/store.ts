@@ -250,6 +250,25 @@ export const filteredTextures = createMemo<readonly TextureEntry[]>(() => {
   return out;
 });
 
+export const texturesByMaterial = createMemo<
+  ReadonlyMap<string, readonly { readonly id: string; readonly slot: string }[]>
+>(() => {
+  const refs = textureRefs();
+  const byMat = new Map<string, { id: string; slot: string }[]>();
+  for (const [texId, data] of Object.entries(refs)) {
+    if (!data.mats) continue;
+    for (const [mat, slot] of data.mats) {
+      let list = byMat.get(mat);
+      if (!list) {
+        list = [];
+        byMat.set(mat, list);
+      }
+      list.push({ id: texId, slot });
+    }
+  }
+  return byMat;
+});
+
 export const inspectedTexture = createMemo<TextureEntry | null>(() => {
   const id = inspectedId();
   if (!id) return null;
@@ -257,19 +276,20 @@ export const inspectedTexture = createMemo<TextureEntry | null>(() => {
   return allTextures().find((it) => it.idLower === low) ?? null;
 });
 
+function parseIntParam(raw: string | null): number {
+  if (raw === null || raw === '') return -1;
+  const n = Number.parseInt(raw, 10);
+  return Number.isFinite(n) ? n : -1;
+}
+
 export function syncTextureUrlFromLocation(): void {
   if (typeof window === 'undefined') return;
   const params = new URLSearchParams(window.location.search);
   setSearchQuery(params.get('q') ?? '');
 
-  const t = params.get('type');
-  setSelectedType(t !== null && t !== '' ? Number.parseInt(t, 10) : -1);
-
-  const th = params.get('theme');
-  setSelectedTheme(th !== null && th !== '' ? Number.parseInt(th, 10) : -1);
-
-  const fmt = params.get('fmt');
-  setSelectedFormat(fmt !== null && fmt !== '' ? Number.parseInt(fmt, 10) : -1);
+  setSelectedType(parseIntParam(params.get('type')));
+  setSelectedTheme(parseIntParam(params.get('theme')));
+  setSelectedFormat(parseIntParam(params.get('fmt')));
 
   const a = params.get('alpha');
   if (a === 'opaque' || a === 'cutout' || a === 'translucent' || a === 'any-alpha') {
@@ -298,7 +318,19 @@ export function syncTextureUrlFromLocation(): void {
   setInspectedIdSignal(inspect || null);
 }
 
-export function writeTextureUrlParams(): void {
+export interface TextureUrlState {
+  readonly q: string;
+  readonly type: number;
+  readonly theme: number;
+  readonly fmt: number;
+  readonly alpha: AlphaFilter;
+  readonly cube: boolean;
+  readonly mods: boolean;
+  readonly sort: SortKey;
+  readonly inspect: string | null;
+}
+
+export function writeTextureUrlState(state: TextureUrlState): void {
   if (typeof window === 'undefined') return;
   const url = new URL(window.location.href);
   const p = url.searchParams;
@@ -307,15 +339,15 @@ export function writeTextureUrlParams(): void {
     else p.delete(k);
   };
 
-  setOrDel('q', searchQuery().trim() || null);
-  setOrDel('type', selectedType() >= 0 ? String(selectedType()) : null);
-  setOrDel('theme', selectedTheme() >= 0 ? String(selectedTheme()) : null);
-  setOrDel('fmt', selectedFormat() >= 0 ? String(selectedFormat()) : null);
-  setOrDel('alpha', alphaFilter() !== 'all' ? alphaFilter() : null);
-  setOrDel('cube', cubeOnly() ? '1' : null);
-  setOrDel('mods', modsOnly() ? '1' : null);
-  setOrDel('sort', sortBy() !== 'name' ? sortBy() : null);
-  setOrDel('inspect', inspectedId());
+  setOrDel('q', state.q.trim() || null);
+  setOrDel('type', state.type >= 0 ? String(state.type) : null);
+  setOrDel('theme', state.theme >= 0 ? String(state.theme) : null);
+  setOrDel('fmt', state.fmt >= 0 ? String(state.fmt) : null);
+  setOrDel('alpha', state.alpha !== 'all' ? state.alpha : null);
+  setOrDel('cube', state.cube ? '1' : null);
+  setOrDel('mods', state.mods ? '1' : null);
+  setOrDel('sort', state.sort !== 'name' ? state.sort : null);
+  setOrDel('inspect', state.inspect);
   p.delete('view');
 
   const next = `${url.pathname}${p.toString() ? `?${p.toString()}` : ''}`;
@@ -326,7 +358,6 @@ export function writeTextureUrlParams(): void {
 
 export function setInspectedId(id: string | null): void {
   setInspectedIdSignal(id);
-  writeTextureUrlParams();
   if (id) void ensureTextureRefs();
 }
 
@@ -338,15 +369,16 @@ export function clearAllTextureFilters(): void {
   setAlphaFilter('all');
   setCubeOnly(false);
   setModsOnly(false);
-  writeTextureUrlParams();
 }
 
-export async function refreshCustomTexturesFromVfs(): Promise<void> {
-  if (manifestStatus() !== 'ready') return;
-  await indexCustomTexturesFromVfs(getActiveGameFs(), stockByIdMap);
-  if (customTextures().length === 0 && modsOnly()) {
+let lastIndexedTexVfsRev = -1;
+
+export async function refreshCustomTexturesFromVfs(rev: number): Promise<void> {
+  if (rev === lastIndexedTexVfsRev) return;
+  lastIndexedTexVfsRev = rev;
+  const count = await indexCustomTexturesFromVfs(getActiveGameFs(), stockByIdMap);
+  if (count === 0) {
     setModsOnly(false);
-    writeTextureUrlParams();
   }
 }
 
@@ -369,16 +401,22 @@ function isGridManifest(value: unknown): value is RawTexturesGridManifest {
   );
 }
 
+let texRefsReady = false;
+
 export function ensureTextureRefs(): Promise<void> {
-  if (refsLoaded()) return Promise.resolve();
+  if (texRefsReady) return Promise.resolve();
   if (refsLoadPromise) return refsLoadPromise;
   refsLoadPromise = (async () => {
     try {
       const base = ASSET_BASE_URL.replace(/\/+$/, '');
       const res = await fetch(`${base}/manifests/textures-refs.json`);
-      if (!res.ok) return;
+      if (!res.ok) {
+        refsLoadPromise = null;
+        return;
+      }
       const raw: unknown = await res.json();
       if (isRefsManifest(raw)) {
+        texRefsReady = true;
         setTextureRefs(raw.refs);
         setRefsLoaded(true);
       }
@@ -470,8 +508,6 @@ export function loadTextureManifest(): Promise<void> {
       stockByIdMap = map;
       setStockTextures(entries);
       setManifestStatus('ready');
-
-      void refreshCustomTexturesFromVfs();
 
       if (typeof window !== 'undefined') {
         if (typeof window.requestIdleCallback === 'function') {

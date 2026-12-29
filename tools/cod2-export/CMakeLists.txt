@@ -22,6 +22,8 @@ add_executable(cod2-export
     src/formats/efx_scan.cpp
     src/formats/bsp_refs.cpp
     src/formats/refs.cpp
+    src/formats/xmodel.cpp
+    src/render/soft_raster.cpp
 )
 
 target_include_directories(cod2-export PRIVATE src third_party)

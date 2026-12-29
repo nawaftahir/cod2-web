@@ -81,7 +81,7 @@ export function TextureMetaPanel(props: {
 }) {
   const [copied, setCopied] = createSignal<string | null>(null);
   const [matFilter, setMatFilter] = createSignal<string>('');
-  let histCanvas: HTMLCanvasElement | undefined;
+  const [histCanvas, setHistCanvas] = createSignal<HTMLCanvasElement | undefined>(undefined);
 
   const modelsEnabled = isFeatureEnabled('models');
   const effectsEnabled = isFeatureEnabled('effects');
@@ -95,9 +95,9 @@ export function TextureMetaPanel(props: {
   );
 
   createEffect(
-    () => props.histogram,
-    (stats) => {
-      if (histCanvas && stats) drawHistogram(histCanvas, stats);
+    () => ({ el: histCanvas(), stats: props.histogram }),
+    ({ el, stats }) => {
+      if (el && stats) drawHistogram(el, stats);
     },
   );
 
@@ -229,8 +229,7 @@ export function TextureMetaPanel(props: {
             <h3 class="text-[13px] font-semibold text-text-0">Channel histogram</h3>
             <canvas
               ref={(el) => {
-                histCanvas = el;
-                drawHistogram(el, stats());
+                setHistCanvas(el);
               }}
               width={260}
               height={54}

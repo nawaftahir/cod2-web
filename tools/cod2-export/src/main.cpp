@@ -8,15 +8,19 @@
 #include "formats/efx_scan.hpp"
 #include "formats/iwi.hpp"
 #include "formats/refs.hpp"
+#include "formats/xmodel.hpp"
+#include "render/soft_raster.hpp"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -59,6 +63,37 @@ struct TexRecord {
     bool ok = false;
 };
 
+struct ModelLodSummary {
+    float distance = 0.0f;
+    int tris = 0;
+    int verts = 0;
+    int surfs = 0;
+};
+
+struct ModelRecord {
+    std::string id;
+    std::string pretty;
+    std::string thumb;
+    int cat = 0;
+    int theme = 0;
+    int src = 0;
+    int tris = 0;
+    int verts = 0;
+    int surfs = 0;
+    int bones = 0;
+    int tags = 0;
+    int coll = 0;
+    bool skinned = false;
+    std::array<float, 3> bounds = {0.0f, 0.0f, 0.0f};
+    std::vector<ModelLodSummary> lods;
+    std::vector<std::string> mats;
+    std::vector<std::string> texs;
+    std::vector<std::string> boneNames;
+    std::vector<std::string> fxs;
+    std::vector<std::string> maps;
+    bool ok = false;
+};
+
 struct FailureEntry {
     std::string id;
     std::string file;
@@ -86,8 +121,8 @@ void printUsage() {
         "Commands:\n"
         "  inspect-vfs  Verify VFS precedence, WebP encoder, and BSP map ref scanner\n"
         "  textures     Decode stock/mod IWIs -> WebP thumbs + split texture manifests\n"
-        "  models       Parse XModels + XAnims -> 4:3 WebP thumbs + split model manifests (Module 2)\n"
-        "  effects      Index stock/mod fx/**/*.efx -> manifests/effects.json (Module 3)\n"
+        "  models       Parse XModels + XAnims -> 4:3 WebP thumbs + split model manifests\n"
+        "  effects      Index stock/mod fx/**/*.efx -> manifests/effects.json\n"
         "  all          Run textures, models, and effects in one VFS pass\n"
         "Options:\n"
         "  --basepath=<dir>   CoD2 root or main/ directory\n"
@@ -512,6 +547,468 @@ int runTextures(int argc, char** argv) {
     return okCount.load() > 0 && failCount.load() == 0 ? 0 : (okCount.load() > 0 ? 0 : 2);
 }
 
+size_t exportXAnimsManifest(const Vfs& vfs, const std::string& outdir) {
+    auto t0 = std::chrono::steady_clock::now();
+    std::vector<std::string> files;
+    for (const auto& p : vfs.listPrefix("xanim/")) {
+        if (p.find('/', 6) != std::string::npos) continue;
+        files.push_back(p);
+    }
+
+    std::vector<std::string> boneTable;
+    std::map<std::string, int> boneIdx;
+
+    struct AnimEntry {
+        std::string id;
+        int frames = 0;
+        int fps = 30;
+        int looping = 0;
+        int delta = 0;
+        std::vector<int> bones;
+    };
+    std::vector<AnimEntry> entries;
+    entries.reserve(files.size());
+
+    for (const auto& p : files) {
+        auto raw = vfs.read(p);
+        XAnimHeader h = parseXAnimHeader(raw);
+        if (!h.ok) continue;
+
+        AnimEntry e;
+        e.id = p.substr(6);
+        e.frames = h.frameCount;
+        e.fps = h.framerate;
+        e.looping = h.looping ? 1 : 0;
+        e.delta = h.delta ? 1 : 0;
+        e.bones.reserve(h.bones.size());
+        for (const auto& bn : h.bones) {
+            std::string key = Vfs::normalize(bn);
+            auto [it, inserted] = boneIdx.emplace(key, static_cast<int>(boneTable.size()));
+            if (inserted) boneTable.push_back(key);
+            e.bones.push_back(it->second);
+        }
+        entries.push_back(std::move(e));
+    }
+
+    std::string json;
+    json.reserve(entries.size() * 96 + 1024);
+    json += "{\"version\":2,\"bones\":";
+    writeJsonStringArray(json, boneTable);
+    json += ",\"items\":[";
+    for (size_t i = 0; i < entries.size(); ++i) {
+        if (i) json.push_back(',');
+        const auto& e = entries[i];
+        json.push_back('[');
+        writeJsonString(json, e.id);
+        json += "," + std::to_string(e.frames);
+        json += "," + std::to_string(e.fps);
+        json += "," + std::to_string(e.looping);
+        json += "," + std::to_string(e.delta);
+        json += ",[";
+        for (size_t b = 0; b < e.bones.size(); ++b) {
+            if (b) json.push_back(',');
+            json += std::to_string(e.bones[b]);
+        }
+        json += "]]";
+    }
+    json += "]}\n";
+
+    fs::path outPath = fs::path(outdir) / "manifests" / "xanims.json";
+    writeFileAtomic(outPath, json);
+
+    auto t1 = std::chrono::steady_clock::now();
+    double secs = std::chrono::duration<double>(t1 - t0).count();
+    std::printf("[xanims]   indexed %zu animations (%zu unique bones) in %.2fs -> %.1f KB\n",
+                entries.size(), boneTable.size(), secs, json.size() / 1024.0);
+    return entries.size();
+}
+
+int runModelsWithContext(const Vfs& vfs,
+                         const EfxScanResult& efx,
+                         const BspMapRefs& bsp,
+                         const TextureReverseRefs& refs,
+                         const CliOpts& o) {
+    auto t0 = std::chrono::steady_clock::now();
+
+    std::vector<std::string> files;
+    for (const auto& p : vfs.listPrefix("xmodel/")) {
+        if (p.find('/', 7) != std::string::npos) continue;
+        files.push_back(p);
+    }
+    if (o.limit > 0 && static_cast<int>(files.size()) > o.limit) {
+        files.resize(static_cast<size_t>(o.limit));
+    }
+
+    const int thumbW = 384;
+    const int thumbH = 288;
+    bool useWebp = webpEncoderAvailable();
+    std::string ext = useWebp ? ".webp" : ".png";
+    std::printf("[models]   rendering %zu XModels -> %s/thumbs/models/*%s (%dx%d 4:3, %u threads, q=%.0f%s)\n",
+                files.size(), o.outdir.c_str(), ext.c_str(), thumbW, thumbH, o.threads, o.quality,
+                o.incremental ? ", incremental" : "");
+
+    std::error_code ec;
+    fs::create_directories(fs::path(o.outdir) / "thumbs" / "models", ec);
+    fs::create_directories(fs::path(o.outdir) / "manifests", ec);
+
+    ExportCache cache;
+    fs::path cachePath = fs::path(o.outdir) / ".export-models-cache.tsv";
+    if (o.incremental) cache.load(cachePath);
+    char settingsBuf[64];
+    std::snprintf(settingsBuf, sizeof(settingsBuf), "mdl-v2-%dx%d-%.0f-%s", thumbW, thumbH, o.quality,
+                  useWebp ? "webp" : "png");
+    std::string settingsKey(settingsBuf);
+
+    std::vector<std::string> sources;
+    std::map<std::string, int> sourceIndex;
+    std::vector<int> fileSourceIdx(files.size(), 0);
+    for (size_t i = 0; i < files.size(); ++i) {
+        std::string src = vfs.sourceOf(files[i]);
+        auto [it, inserted] = sourceIndex.emplace(src, static_cast<int>(sources.size()));
+        if (inserted) sources.push_back(src);
+        fileSourceIdx[i] = it->second;
+    }
+
+    ModelTextureCache texCache(vfs);
+    std::vector<ModelRecord> records(files.size());
+    std::atomic<size_t> okCount{0};
+    std::atomic<size_t> failCount{0};
+    std::atomic<size_t> cacheHits{0};
+    std::mutex failMu;
+    std::vector<FailureEntry> failures;
+
+    parallelFor(files.size(), o.threads, [&](size_t i) {
+        const std::string& vpath = files[i];
+        std::string id = vpath.substr(7);
+        VfsMeta meta = vfs.metaOf(vpath);
+        auto raw = vfs.read(vpath);
+        if (raw.empty()) {
+            ++failCount;
+            std::lock_guard<std::mutex> lk(failMu);
+            failures.push_back({id, vpath, meta.source, "empty_read"});
+            return;
+        }
+
+        XModelDef def = parseXModel(raw);
+        if (!def.ok) {
+            ++failCount;
+            std::lock_guard<std::mutex> lk(failMu);
+            failures.push_back({id, vpath, meta.source,
+                                def.errorReason.empty() ? "parse_failed" : def.errorReason});
+            return;
+        }
+
+        ModelRecord rec;
+        rec.id = id;
+        rec.src = fileSourceIdx[i];
+        rec.coll = def.collSurfCount;
+
+        std::vector<XBoneDef> lod0Bones;
+        std::vector<XSurfaceMesh> lod0Surfs;
+        std::set<std::string> uniqueMats;
+        std::set<std::string> uniqueTexs;
+
+        for (size_t li = 0; li < def.lods.size(); ++li) {
+            const auto& lodDef = def.lods[li];
+            auto partsRaw = vfs.read("xmodelparts/" + lodDef.name);
+            auto surfsRaw = vfs.read("xmodelsurfs/" + lodDef.name);
+            auto bones = parseXModelParts(partsRaw);
+            auto surfs = parseXModelSurfsBindPose(surfsRaw, bones);
+
+            int lVerts = 0;
+            int lTris = 0;
+            for (const auto& s : surfs) {
+                lVerts += static_cast<int>(s.verts.size());
+                lTris += static_cast<int>(s.indices.size() / 3);
+            }
+            rec.lods.push_back({lodDef.distance, lTris, lVerts, static_cast<int>(surfs.size())});
+
+            if (li == 0) {
+                lod0Bones = std::move(bones);
+                lod0Surfs = std::move(surfs);
+                rec.tris = lTris;
+                rec.verts = lVerts;
+                rec.surfs = static_cast<int>(lod0Surfs.size());
+                for (const auto& s : lod0Surfs) {
+                    if (s.skinned) rec.skinned = true;
+                }
+                for (const auto& b : lod0Bones) {
+                    std::string bn = Vfs::normalize(b.name);
+                    rec.boneNames.push_back(bn);
+                    if (bn.rfind("tag_", 0) == 0) ++rec.tags;
+                }
+                rec.bones = static_cast<int>(lod0Bones.size());
+            }
+
+            for (const auto& m : lodDef.materials) {
+                if (m.empty()) continue;
+                std::string mk = Vfs::normalize(m);
+                uniqueMats.insert(mk);
+                auto mit = refs.materialInfo.find(mk);
+                if (mit != refs.materialInfo.end()) {
+                    for (const auto& [slot, tid] : mit->second.slots) {
+                        (void)slot;
+                        uniqueTexs.insert(tid);
+                    }
+                }
+            }
+        }
+
+        if (lod0Surfs.empty()) {
+            ++failCount;
+            std::lock_guard<std::mutex> lk(failMu);
+            failures.push_back({id, vpath, meta.source, "empty_mesh"});
+            return;
+        }
+
+        // Compute Radiant bounding box dimensions (prefer header mins/maxs when valid, else LOD0 verts)
+        float dx = def.maxs[0] - def.mins[0];
+        float dy = def.maxs[1] - def.mins[1];
+        float dz = def.maxs[2] - def.mins[2];
+        if (!std::isfinite(dx) || !std::isfinite(dy) || !std::isfinite(dz) ||
+            (dx <= 0.01f && dy <= 0.01f && dz <= 0.01f)) {
+            float lo[3] = {1e30f, 1e30f, 1e30f};
+            float hi[3] = {-1e30f, -1e30f, -1e30f};
+            for (const auto& s : lod0Surfs) {
+                for (const auto& v : s.verts) {
+                    lo[0] = std::min(lo[0], v.px);
+                    lo[1] = std::min(lo[1], v.py);
+                    lo[2] = std::min(lo[2], v.pz);
+                    hi[0] = std::max(hi[0], v.px);
+                    hi[1] = std::max(hi[1], v.py);
+                    hi[2] = std::max(hi[2], v.pz);
+                }
+            }
+            dx = std::max(0.0f, hi[0] - lo[0]);
+            dy = std::max(0.0f, hi[1] - lo[1]);
+            dz = std::max(0.0f, hi[2] - lo[2]);
+        }
+        rec.bounds = {std::round(dx * 10.0f) / 10.0f, std::round(dy * 10.0f) / 10.0f,
+                      std::round(dz * 10.0f) / 10.0f};
+
+        std::string relThumb = "thumbs/models/" + sanitizeFilename(id) + ext;
+        fs::path diskThumb = fs::path(o.outdir) / relThumb;
+        std::string cacheKey = "mdl:" + id;
+        bool fresh = o.incremental &&
+                     cache.isFresh(cacheKey, settingsKey, meta.source, meta.checksum, meta.size,
+                                   diskThumb);
+
+        if (fresh) {
+            ++cacheHits;
+        } else {
+            auto thumbRgba = renderModelThumbnail(
+                lod0Surfs, def.lods[0].materials, refs.materialInfo, texCache, thumbW, thumbH);
+            if (!writeRgbaDirect(diskThumb.string(), thumbRgba, thumbW, thumbH, o.quality)) {
+                ++failCount;
+                std::lock_guard<std::mutex> lk(failMu);
+                failures.push_back({id, vpath, meta.source, "thumb_write_failed"});
+                return;
+            }
+            if (o.incremental) {
+                cache.put(cacheKey, settingsKey, meta.source, meta.checksum, meta.size);
+            }
+        }
+
+        ModelClassification cls = classifyModel(id, rec.bones, rec.skinned);
+        rec.pretty = cls.pretty;
+        rec.thumb = relThumb;
+        rec.cat = cls.categoryIndex;
+        rec.theme = cls.themeIndex;
+        rec.mats.assign(uniqueMats.begin(), uniqueMats.end());
+        rec.texs.assign(uniqueTexs.begin(), uniqueTexs.end());
+
+        std::string idKey = Vfs::normalize(id);
+        auto fit = efx.modelEffects.find(idKey);
+        if (fit != efx.modelEffects.end()) rec.fxs = fit->second;
+        auto mapit = bsp.modelMaps.find(idKey);
+        if (mapit != bsp.modelMaps.end()) rec.maps = mapit->second;
+
+        rec.ok = true;
+        records[i] = std::move(rec);
+        ++okCount;
+    });
+
+    if (o.incremental) cache.save(cachePath);
+
+    // 1. Write compact manifests/models-grid.json (version 2)
+    // Tuple: [id, pretty, thumb, cat, theme, src, tris, verts, surfs, bones, tags, coll, skinned,
+    //         [dx,dy,dz], [[dist,tris,verts,surfs],...], matCount, texCount, fxCount, mapCount]
+    std::string gridJson;
+    gridJson.reserve(files.size() * 140 + 1024);
+    gridJson += "{\"version\":2,\"categories\":";
+    writeJsonStringArray(gridJson, modelCategoryNames());
+    gridJson += ",\"themes\":";
+    writeJsonStringArray(gridJson, themeNames());
+    gridJson += ",\"sources\":";
+    writeJsonStringArray(gridJson, sources);
+    gridJson += ",\"items\":[";
+
+    std::vector<size_t> byCat(modelCategoryNames().size(), 0);
+    bool firstItem = true;
+    for (const auto& rec : records) {
+        if (!rec.ok) continue;
+        if (!firstItem) gridJson.push_back(',');
+        firstItem = false;
+
+        if (rec.cat >= 0 && static_cast<size_t>(rec.cat) < byCat.size()) {
+            ++byCat[static_cast<size_t>(rec.cat)];
+        }
+
+        gridJson.push_back('[');
+        writeJsonString(gridJson, rec.id);
+        gridJson.push_back(',');
+        writeJsonString(gridJson, rec.pretty);
+        gridJson.push_back(',');
+        writeJsonString(gridJson, rec.thumb);
+
+        char nums[192];
+        std::snprintf(nums, sizeof(nums), ",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,[%.1f,%.1f,%.1f],[",
+                      rec.cat, rec.theme, rec.src, rec.tris, rec.verts, rec.surfs, rec.bones,
+                      rec.tags, rec.coll, rec.skinned ? 1 : 0, rec.bounds[0], rec.bounds[1],
+                      rec.bounds[2]);
+        gridJson += nums;
+
+        for (size_t j = 0; j < rec.lods.size(); ++j) {
+            if (j) gridJson.push_back(',');
+            char lbuf[64];
+            std::snprintf(lbuf, sizeof(lbuf), "[%.0f,%d,%d,%d]", rec.lods[j].distance,
+                          rec.lods[j].tris, rec.lods[j].verts, rec.lods[j].surfs);
+            gridJson += lbuf;
+        }
+        char tail[96];
+        std::snprintf(tail, sizeof(tail), "],%zu,%zu,%zu,%zu]", rec.mats.size(), rec.texs.size(),
+                      rec.fxs.size(), rec.maps.size());
+        gridJson += tail;
+    }
+    gridJson += "]}\n";
+
+    fs::path gridPath = fs::path(o.outdir) / "manifests" / "models-grid.json";
+    if (!writeFileAtomic(gridPath, gridJson)) {
+        std::fprintf(stderr, "error: failed to write %s\n", gridPath.c_str());
+        return 1;
+    }
+
+    // 2. Write lazy manifests/models-refs.json (version 2)
+    std::string refsJson;
+    refsJson.reserve(files.size() * 240 + 256);
+    refsJson += "{\"version\":2,\"refs\":{";
+    bool firstRef = true;
+    for (const auto& rec : records) {
+        if (!rec.ok) continue;
+        if (rec.mats.empty() && rec.texs.empty() && rec.boneNames.empty() && rec.fxs.empty() &&
+            rec.maps.empty()) {
+            continue;
+        }
+        if (!firstRef) refsJson.push_back(',');
+        firstRef = false;
+        writeJsonString(refsJson, rec.id);
+        refsJson += ":{";
+        bool firstField = true;
+
+        if (!rec.mats.empty()) {
+            refsJson += "\"mats\":";
+            writeJsonStringArray(refsJson, rec.mats);
+            firstField = false;
+        }
+        if (!rec.texs.empty()) {
+            if (!firstField) refsJson.push_back(',');
+            refsJson += "\"texs\":";
+            writeJsonStringArray(refsJson, rec.texs);
+            firstField = false;
+        }
+        if (!rec.boneNames.empty()) {
+            if (!firstField) refsJson.push_back(',');
+            refsJson += "\"bones\":";
+            writeJsonStringArray(refsJson, rec.boneNames);
+            firstField = false;
+        }
+        if (!rec.fxs.empty()) {
+            if (!firstField) refsJson.push_back(',');
+            refsJson += "\"fxs\":";
+            writeJsonStringArray(refsJson, rec.fxs);
+            firstField = false;
+        }
+        if (!rec.maps.empty()) {
+            if (!firstField) refsJson.push_back(',');
+            refsJson += "\"maps\":";
+            writeJsonStringArray(refsJson, rec.maps);
+        }
+        refsJson.push_back('}');
+    }
+    refsJson += "}}\n";
+
+    fs::path refsPath = fs::path(o.outdir) / "manifests" / "models-refs.json";
+    if (!writeFileAtomic(refsPath, refsJson)) {
+        std::fprintf(stderr, "error: failed to write %s\n", refsPath.c_str());
+        return 1;
+    }
+
+    // 3. Export xanims.json
+    size_t xanimCount = exportXAnimsManifest(vfs, o.outdir);
+
+    // 4. Write manifests/models-report.json
+    auto t1 = std::chrono::steady_clock::now();
+    double secs = std::chrono::duration<double>(t1 - t0).count();
+
+    std::string reportJson;
+    reportJson.reserve(4096);
+    char hdr[256];
+    std::snprintf(hdr, sizeof(hdr),
+                  "{\"version\":2,\"total\":%zu,\"ok\":%zu,\"failed\":%zu,\"cacheHits\":%zu,"
+                  "\"xanims\":%zu,\"durationSec\":%.2f,\"byCategory\":{",
+                  files.size(), okCount.load(), failCount.load(), cacheHits.load(), xanimCount,
+                  secs);
+    reportJson += hdr;
+
+    bool firstC = true;
+    for (size_t i = 0; i < byCat.size(); ++i) {
+        if (byCat[i] == 0) continue;
+        if (!firstC) reportJson.push_back(',');
+        firstC = false;
+        writeJsonString(reportJson, modelCategoryNames()[i]);
+        reportJson += ":" + std::to_string(byCat[i]);
+    }
+    reportJson += "},\"failures\":[";
+    for (size_t i = 0; i < failures.size(); ++i) {
+        if (i) reportJson.push_back(',');
+        reportJson += "{\"id\":";
+        writeJsonString(reportJson, failures[i].id);
+        reportJson += ",\"file\":";
+        writeJsonString(reportJson, failures[i].file);
+        reportJson += ",\"source\":";
+        writeJsonString(reportJson, failures[i].source);
+        reportJson += ",\"reason\":";
+        writeJsonString(reportJson, failures[i].reason);
+        reportJson.push_back('}');
+    }
+    reportJson += "]}\n";
+
+    fs::path reportPath = fs::path(o.outdir) / "manifests" / "models-report.json";
+    writeFileAtomic(reportPath, reportJson);
+
+    std::printf("[models]   done in %.2fs: %zu ok, %zu failed (%zu cached) | grid=%.1f KB, refs=%.1f KB\n",
+                secs, okCount.load(), failCount.load(), cacheHits.load(),
+                gridJson.size() / 1024.0, refsJson.size() / 1024.0);
+    return okCount.load() > 0 ? 0 : 2;
+}
+
+int runModels(int argc, char** argv) {
+    CliOpts o = parseOpts(argc, argv);
+    if (o.help) {
+        printUsage();
+        return 0;
+    }
+
+    Vfs vfs;
+    if (!loadVfsFromOpts(vfs, o)) return 1;
+
+    std::printf("[refs] scanning fx/**/*.efx, maps/mp/*.d3dbsp, and materials/*...\n");
+    EfxScanResult efx = scanEffects(vfs);
+    BspMapRefs bsp = scanBspMapRefs(vfs);
+    TextureReverseRefs refs = scanAllReverseRefs(vfs, efx, bsp);
+    return runModelsWithContext(vfs, efx, bsp, refs, o);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -526,9 +1023,9 @@ int main(int argc, char** argv) {
     }
     if (cmd == "inspect-vfs") return runInspectVfs(argc, argv);
     if (cmd == "textures") return runTextures(argc, argv);
-    if (cmd == "models" || cmd == "effects" || cmd == "all") {
-        std::fprintf(stderr, "subcommand '%s' will be wired in its module checkpoint.\n",
-                     cmd.c_str());
+    if (cmd == "models") return runModels(argc, argv);
+    if (cmd == "effects" || cmd == "all") {
+        std::fprintf(stderr, "subcommand '%s' is not implemented yet.\n", cmd.c_str());
         return 2;
     }
     std::fprintf(stderr, "unknown command: %s\n", cmd.c_str());

@@ -108,12 +108,12 @@ export function clearCustomTextures(): void {
 export async function indexCustomTexturesFromVfs(
   fs: GameFileSystem | null,
   stockMap: ReadonlyMap<string, TextureEntry>,
-): Promise<void> {
+): Promise<number> {
   const gen = ++indexGeneration;
   if (!fs) {
     setCustomTextures([]);
     setCustomTexIndexing(false);
-    return;
+    return 0;
   }
 
   const candidates: { path: string; id: string; sourceName: string }[] = [];
@@ -136,12 +136,12 @@ export async function indexCustomTexturesFromVfs(
       setCustomTextures([]);
       setCustomTexIndexing(false);
     }
-    return;
+    return 0;
   }
 
   setCustomTexIndexing(true);
   const { decodeIwiLevel, parseIwi } = await import('@cod2-web/formats');
-  if (gen !== indexGeneration) return;
+  if (gen !== indexGeneration) return -1;
 
   const built: TextureEntry[] = [];
   const batchSize = 12;
@@ -226,5 +226,7 @@ export async function indexCustomTexturesFromVfs(
   if (gen === indexGeneration) {
     setCustomTextures(built);
     setCustomTexIndexing(false);
+    return built.length;
   }
+  return -1;
 }

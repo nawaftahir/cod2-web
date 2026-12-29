@@ -41,13 +41,28 @@ describe('canonical taxonomy contract', () => {
     expect(classifyTexture('$black', false, []).typeIndex).toBe(9);
   });
 
-  it('classifies models and themes consistently', () => {
+  it('classifies models and themes accurately including CoD2 spelling quirks', () => {
     expect(classifyModel('viewmodel_kar98k', 12, true).categoryIndex).toBe(2);
+    expect(classifyModel('vehicle_crusader2_viewmodel', 6, true).categoryIndex).toBe(2);
     expect(classifyModel('vehicle_american_sherman', 10, false).categoryIndex).toBe(5);
+    expect(classifyModel('civiliancar_intact_blue', 0, false).categoryIndex).toBe(5);
+    expect(classifyModel('prop_trollycar_d', 0, false).categoryIndex).toBe(5);
+    expect(classifyModel('german_artillery_flakveirling', 4, false).categoryIndex).toBe(5);
     expect(classifyModel('head_german_normandy', 4, false).categoryIndex).toBe(4);
-    expect(classifyModel('tree_pine_large', 0, false).categoryIndex).toBe(7);
+    expect(classifyModel('mannequin_head', 0, false).categoryIndex).toBe(4);
+    expect(classifyModel('character_german_winter_mg42_low', 40, true).categoryIndex).toBe(3);
+    expect(classifyModel('playerbody_american_normandy01', 40, true).categoryIndex).toBe(3);
+    expect(classifyModel('brush_desertgreenfanshrub_tankdrive1', 0, false).categoryIndex).toBe(7);
+    expect(classifyModel('furniture_frenchtoilet_tank', 0, false).categoryIndex).toBe(0);
+    expect(classifyModel('prop_rubble_bar_big_01', 0, false).categoryIndex).toBe(9);
+    expect(classifyModel('defaultweapon', 0, false).categoryIndex).toBe(1);
+    expect(classifyModel('moscow_gun_positioin_rig', 2, true).categoryIndex).toBe(1);
+    expect(classifyModel('military_dragonstooth', 0, false).categoryIndex).toBe(8);
+    expect(classifyModel('american_radio', 0, false).categoryIndex).toBe(8);
     expect(classifyModel('unknown_rigged_mesh', 32, true).categoryIndex).toBe(3);
 
+    expect(classifyTheme('character_british_afrca_body')).toBe(1);
+    expect(classifyTheme('brush_snowbushweed01')).toBe(7);
     expect(classifyTheme('mp_toujane_wall')).toBe(6);
     expect(classifyTheme('carentan_brick_c')).toBe(2);
     expect(classifyTheme('stalingrad_snow_01')).toBe(7);

@@ -42,7 +42,7 @@ import {
   textureTypes,
   themeCounts,
   typeCounts,
-  writeTextureUrlParams,
+  writeTextureUrlState,
 } from './store';
 import { queryNeedsRefs } from './search';
 import { VirtualGrid } from './VirtualGrid';
@@ -113,11 +113,28 @@ export function TexturesView() {
     { defer: true },
   );
 
-  // Re-index custom/mod textures whenever VFS changes
+  // Re-index custom/mod textures whenever VFS changes (including across tab switches)
   createEffect(
-    () => vfsRevision(),
-    () => {
-      void refreshCustomTexturesFromVfs();
+    () => ({ status: manifestStatus(), rev: vfsRevision() }),
+    ({ status, rev }) => {
+      if (status === 'ready') void refreshCustomTexturesFromVfs(rev);
+    },
+  );
+
+  createEffect(
+    () => ({
+      q: searchQuery(),
+      type: selectedType(),
+      theme: selectedTheme(),
+      fmt: selectedFormat(),
+      alpha: alphaFilter(),
+      cube: cubeOnly(),
+      mods: modsOnly(),
+      sort: sortBy(),
+      inspect: inspectedId(),
+    }),
+    (state) => {
+      writeTextureUrlState(state);
     },
     { defer: true },
   );
@@ -170,7 +187,6 @@ export function TexturesView() {
                 value={searchQuery()}
                 onInput={(e) => {
                   setSearchQuery(e.currentTarget.value);
-                  writeTextureUrlParams();
                 }}
                 placeholder="Search textures, materials, or maps..."
                 class="h-8 min-w-0 flex-1 bg-transparent px-2 text-[13px] text-text-0 placeholder:text-text-2 focus:outline-none"
@@ -188,7 +204,6 @@ export function TexturesView() {
                     type="button"
                     onClick={() => {
                       setSearchQuery('');
-                      writeTextureUrlParams();
                     }}
                     class="px-1 text-[12px] text-text-2 transition-[color] duration-150 hover:text-text-0"
                   >
@@ -216,7 +231,6 @@ export function TexturesView() {
               value={String(selectedTheme())}
               onChange={(e) => {
                 setSelectedTheme(Number.parseInt(e.currentTarget.value, 10));
-                writeTextureUrlParams();
               }}
               class="h-8 rounded border border-border bg-bg-2 px-2.5 text-[13px] text-text-0 transition-[border-color] duration-150 hover:border-border-strong"
             >
@@ -237,7 +251,6 @@ export function TexturesView() {
               value={String(selectedFormat())}
               onChange={(e) => {
                 setSelectedFormat(Number.parseInt(e.currentTarget.value, 10));
-                writeTextureUrlParams();
               }}
               class="h-8 rounded border border-border bg-bg-2 px-2.5 text-[13px] text-text-0 transition-[border-color] duration-150 hover:border-border-strong"
             >
@@ -256,7 +269,6 @@ export function TexturesView() {
               value={alphaFilter()}
               onChange={(e) => {
                 setAlphaFilter(parseAlphaFilter(e.currentTarget.value));
-                writeTextureUrlParams();
               }}
               class="h-8 rounded border border-border bg-bg-2 px-2.5 text-[13px] text-text-0 transition-[border-color] duration-150 hover:border-border-strong"
             >
@@ -272,7 +284,6 @@ export function TexturesView() {
               value={sortBy()}
               onChange={(e) => {
                 setSortBy(parseSortKey(e.currentTarget.value));
-                writeTextureUrlParams();
               }}
               class="h-8 rounded border border-border bg-bg-2 px-2.5 text-[13px] text-text-0 transition-[border-color] duration-150 hover:border-border-strong"
             >
@@ -312,7 +323,6 @@ export function TexturesView() {
                 aria-selected={selectedType() === -1 ? 'true' : 'false'}
                 onClick={() => {
                   setSelectedType(-1);
-                  writeTextureUrlParams();
                 }}
                 class={`inline-flex h-7 items-center gap-1.5 rounded px-2 text-[12px] transition-[background-color,color] duration-150 ${
                   selectedType() === -1
@@ -332,7 +342,6 @@ export function TexturesView() {
                     aria-selected={selectedType() === idx() ? 'true' : 'false'}
                     onClick={() => {
                       setSelectedType((cur) => (cur === idx() ? -1 : idx()));
-                      writeTextureUrlParams();
                     }}
                     class={`inline-flex h-7 items-center gap-1.5 rounded px-2 text-[12px] transition-[background-color,color] duration-150 ${
                       selectedType() === idx()
@@ -354,7 +363,6 @@ export function TexturesView() {
                   checked={cubeOnly()}
                   onChange={(e) => {
                     setCubeOnly(e.currentTarget.checked);
-                    writeTextureUrlParams();
                   }}
                   class="accent-accent"
                 />
@@ -368,7 +376,6 @@ export function TexturesView() {
                     checked={modsOnly()}
                     onChange={(e) => {
                       setModsOnly(e.currentTarget.checked);
-                      writeTextureUrlParams();
                     }}
                     class="accent-accent"
                   />

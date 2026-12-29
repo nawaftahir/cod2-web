@@ -20,6 +20,7 @@ const ModModal = lazy(() => import('./ModModal').then((m) => ({ default: m.ModMo
 const CommandPalette = lazy(() =>
   import('../components/CommandPalette').then((m) => ({ default: m.CommandPalette })),
 );
+const ModelsView = lazy(() => import('../features/models/ModelsView'));
 
 function bindShellShortcuts(togglePalette: () => void): () => void {
   const onKey = (e: KeyboardEvent) => {
@@ -118,6 +119,17 @@ export function AppShell() {
       <main class="flex min-h-0 flex-1 flex-col overflow-hidden">
         <Show when={activeFeature() === 'textures'}>
           <TexturesView />
+        </Show>
+        <Show when={activeFeature() === 'models'}>
+          <Loading
+            fallback={
+              <div class="flex flex-1 items-center justify-center text-[13px] text-text-1">
+                Loading XModel 3D Studio...
+              </div>
+            }
+          >
+            <ModelsView />
+          </Loading>
         </Show>
       </main>
 

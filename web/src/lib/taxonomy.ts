@@ -74,7 +74,7 @@ export function isStockArchiveName(filename: string): boolean {
 const THEME_RULES: readonly { index: number; rx: RegExp }[] = [
   {
     index: 1,
-    rx: /(^egypt|_egypt|elalamein|el_alamein|matmata|libya|tunisia|northafrica|_africa|africa_|desert|_dak\b|dak_|dak1|eldaba)/i,
+    rx: /(^egypt|_egypt|alamein|matmata|libya|tunisia|northafrica|afrca|africa|desert|moroccan|_dak\b|dak_|dak1|eldaba)/i,
   },
   {
     index: 3,
@@ -94,7 +94,7 @@ const THEME_RULES: readonly { index: number; rx: RegExp }[] = [
   },
   {
     index: 7,
-    rx: /(^stalingrad|_stalingrad|^moscow|_moscow|_winter|winter_|_snow\b|snow_|russian|leningrad)/i,
+    rx: /(^stalingrad|_stalingrad|^moscow|_moscow|_winter|winter_|snow|russian|soviet|leningrad)/i,
   },
   {
     index: 8,
@@ -102,7 +102,7 @@ const THEME_RULES: readonly { index: number; rx: RegExp }[] = [
   },
   {
     index: 2,
-    rx: /(_normandy|normandy_|newviller|coreviller|gully|_french|french_|carentan|burgundy|dawnville|brecourt|st_mere|villers)/i,
+    rx: /(normandy|newviller|coreviller|gully|beltot|french|carentan|burgundy|dawnville|brecourt|st_mere|villers)/i,
   },
 ];
 
@@ -125,35 +125,39 @@ const TEXTURE_TYPE_RULES: readonly { index: number; rx: RegExp }[] = [
 ];
 
 const MODEL_CATEGORY_RULES: readonly { index: number; rx: RegExp }[] = [
-  { index: 2, rx: /(^viewmodel|viewhands|_vm(\b|_|$))/i },
+  { index: 0, rx: /^furniture_/i },
+  { index: 2, rx: /(^(viewmodel|viewhands)|(_viewmodel|_vm)(\b|_|$))/i },
   {
-    index: 5,
-    rx: /(^vehicle_|_vehicle|truck|tank|jeep|kubel|halftrack|tiger|panzer|sherman|crusader|t34|spitfire|stuka|plane|aircraft|boat|higgins|landingcraft|train|locomotive|wagon|armoredcar|sdkfz|horch|opel|willys|stuart|cromwell|matilda|churchill|motorcycle|bicycle|ambulance|staffcar|flakpanzer|artillery|howitzer|flak88)/i,
+    index: 4,
+    rx: /(^(head_|mp_head|helmet|mannequin_head|hat_|beret|cap_|ushanka)|(_helmet|_hat|_beret|_goggles)(\b|_|$))/i,
   },
-  {
-    index: 1,
-    rx: /(^weapon_|_weapon|grenade|rifle|pistol|kar98|mp40|mp44|thompson|garand|enfield|sten|bren|ppsh|pps42|mosin|springfield|luger|colt|webley|tt30|shotgun|bar_|mg42|mg34|bazooka|panzerschreck|panzerfaust|mortar|binocular|ammo_box|shell_casing)/i,
-  },
-  { index: 4, rx: /(^head_|^mp_head|helmet|hat_|beret|cap_|ushanka|goggles)/i },
   {
     index: 3,
-    rx: /(^character_|^body_|^mp_body|soldier|german_|american_|british_|russian_|airborne|paratrooper)/i,
+    rx: /(^(character_|playerbody_|body_|mp_body)|(^|_)soldier|paratrooper|airborne)/i,
   },
   {
     index: 7,
-    rx: /(^tree|_tree|bush|shrub|foliage|grass|palm|pine|oak|birch|hedge|vine|fern|plant_|weed)/i,
+    rx: /(^(tree|brush_|grasstuft)|(_tree|_bush|_shrub|foliage|grass|palm|pine|oak|birch|hedge|vine|fern|plant_|weed|snowbush))/i,
   },
   {
     index: 9,
-    rx: /(^fx_|_fx(\b|_|$)|^gib_|_gib|shellcasing|muzzle|debris|chunk|splinter|rubble_piece)/i,
+    rx: /(^(fx$|fx_|gib_)|(_fx|_gib)(\b|_|$)|debris|rubble|shard|splinter|_piece\d*$|shellcasing|muzzle)/i,
   },
   {
     index: 8,
-    rx: /(sandbag|barbedwire|ammo|crate|radio|fieldphone|tent|bunker_gear|crate_military|fueldrum|jerrycan|mine_|tripwire|canteen|pack_|backpack|equipment)/i,
+    rx: /(^(military_|mp_tntbomb|health_|sign_minefield|prop_flag_)|sandbag|barbedwire|dragonstooth|tntbomb|ammo|crate|radio|fieldphone|headset|microphone|tent|fueldrum|jerrycan|mine_|tripwire|canteen|backpack|pack_|equipment|grenade_bag)/i,
+  },
+  {
+    index: 1,
+    rx: /(^(weapon_|defaultweapon$|projectile_|prop_mortar|moscow_gun_positioin)|(_weapon|_shell)(\b|_|$)|grenade|rifle|pistol|kar98|mp40|mp44|thompson|garand|enfield|sten|bren|ppsh|pps42|pps43|mosin|springfield|luger|colt|webley|tt30|tokarev|shotgun|trenchgun|mg42|mg34|bazooka|panzerschreck|panzerfaust|mortar|binocular)/i,
+  },
+  {
+    index: 5,
+    rx: /(^(vehicle_|civiliancar_|artillery_|haycart|backdrop_.*destroyer)|_vehicle|truck|tank|jeep|kubel|halftrack|tiger|panzer|sherman|crusader|t34|spitfire|stuka|plane|aircraft|boat|destroyer|higgins|landingcraft|train|locomotive|wagon|armoredcar|sdkfz|horch|opel|willys|stuart|cromwell|matilda|churchill|motorcycle|bicycle|ambulance|staffcar|flakpanzer|flak88|flakveirling|flakvierling|artillery|howitzer|fuelcar|graincar|trollycar|trolleycar)/i,
   },
   {
     index: 6,
-    rx: /(^door|_door|window|wall|roof|arch|bridge|fence|gate|stair|bunker|building|pillar|column|balcony|railing|chimney|shutter|beam|girder|streetlamp|lamppost|signpost)/i,
+    rx: /(^(door|window|wall|bunker|dome_|trenchframe|powerpole|awning_|railpipe|silo\d)|(_door|_window|_wall|_roof|_arch|_bridge|_fence|_gate|_stair|_bunker|churchdome|pipetower|trolleypole|lightpost|streetlamp|lamppost|signpost|balcony|railing|chimney|pillar|column))/i,
   },
 ];
 

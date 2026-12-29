@@ -70,8 +70,8 @@ export function ModModal(props: { onClose: () => void }) {
           <div class="flex flex-col gap-4 overflow-y-auto px-5 py-4">
             <p class="text-[13px] leading-relaxed text-text-1">
               Load custom <code class="text-text-0">.iwd</code> mod or map archives to browse and
-              inspect their textures alongside stock Call of Duty 2 assets. Archives stay in your
-              browser session and are never uploaded.
+              inspect their textures, models, and animations alongside stock Call of Duty 2 assets.
+              Archives stay in your browser session and are never uploaded.
             </p>
 
             <div

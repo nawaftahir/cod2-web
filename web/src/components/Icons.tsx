@@ -223,3 +223,86 @@ export function IconColumns(props: { class?: string }) {
     </svg>
   );
 }
+
+export function IconPlay(props: { class?: string }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      class={props.class}
+    >
+      <path d="M7 5.5v13l11-6.5-11-6.5z" />
+    </svg>
+  );
+}
+
+export function IconPause(props: { class?: string }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      class={props.class}
+    >
+      <rect x="6" y="5" width="4" height="14" rx="1" />
+      <rect x="14" y="5" width="4" height="14" rx="1" />
+    </svg>
+  );
+}
+
+export function IconStepBack(props: { class?: string }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      class={props.class}
+    >
+      <rect x="5" y="6" width="2.5" height="12" rx="0.5" />
+      <path d="M18 6 9 12l9 6V6z" />
+    </svg>
+  );
+}
+
+export function IconStepForward(props: { class?: string }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      class={props.class}
+    >
+      <rect x="16.5" y="6" width="2.5" height="12" rx="0.5" />
+      <path d="M6 6l9 6-9 6V6z" />
+    </svg>
+  );
+}
+
+export function IconCamera(props: { class?: string }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+      class={props.class}
+    >
+      <path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </svg>
+  );
+}

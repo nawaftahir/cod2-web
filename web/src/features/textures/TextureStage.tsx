@@ -183,16 +183,20 @@ export function TextureStage(props: {
   let pendingLight: { x: number; y: number } | null = null;
   let dragStart = { sx: 0, sy: 0, px: 0, py: 0 };
 
-  const fitToViewport = () => {
-    const surf = props.surface;
+  const fitDimsToViewport = (width: number, height: number, mult: number) => {
     const vp = viewportEl;
-    if (!surf || !vp) return;
-    const mult = tiling();
-    const fitW = (vp.clientWidth - 48) / (surf.width * mult);
-    const fitH = (vp.clientHeight - 48) / (surf.height * mult);
+    if (!vp) return;
+    const fitW = (vp.clientWidth - 48) / (width * mult);
+    const fitH = (vp.clientHeight - 48) / (height * mult);
     const fit = Math.min(fitW, fitH, 4);
     setZoom(Math.max(0.1, Number(fit.toFixed(2))));
     setPan({ x: 0, y: 0 });
+  };
+
+  const fitToViewport = () => {
+    const surf = props.surface;
+    if (!surf) return;
+    fitDimsToViewport(surf.width, surf.height, tiling());
   };
 
   onSettled(() => {
@@ -216,10 +220,10 @@ export function TextureStage(props: {
   createEffect(
     () => {
       const s = props.surface;
-      return s ? `${s.width}x${s.height}:${tiling()}` : '';
+      return s ? { width: s.width, height: s.height, mult: tiling() } : null;
     },
-    (key) => {
-      if (key) fitToViewport();
+    (dims) => {
+      if (dims) fitDimsToViewport(dims.width, dims.height, dims.mult);
     },
   );
 
@@ -718,8 +722,19 @@ export function TextureStage(props: {
 
       <div class="tabular flex h-8 shrink-0 items-center justify-between gap-4 border-t border-border bg-bg-1 px-3 text-[12px] text-text-2">
         <span>
-          <Show when={props.surface} fallback={`${props.entry.w}x${props.entry.h} (thumbnail)`}>
-            {(surf) => `${surf().width}x${surf().height} · Zoom ${Math.round(zoom() * 100)}%`}
+          <Show
+            when={props.surface}
+            fallback={
+              <span>
+                {props.entry.w}x{props.entry.h} (thumbnail)
+              </span>
+            }
+          >
+            {(surf) => (
+              <span>
+                {surf().width}x{surf().height} · Zoom {Math.round(zoom() * 100)}%
+              </span>
+            )}
           </Show>
         </span>
 
