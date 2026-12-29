@@ -179,6 +179,8 @@ export function TextureStage(props: {
   let canvasEl: HTMLCanvasElement | undefined;
   let dragging = false;
   let wiping = false;
+  let relightRaf = 0;
+  let pendingLight: { x: number; y: number } | null = null;
   let dragStart = { sx: 0, sy: 0, px: 0, py: 0 };
 
   const fitToViewport = () => {
@@ -195,6 +197,7 @@ export function TextureStage(props: {
 
   onSettled(() => {
     return () => {
+      if (relightRaf) cancelAnimationFrame(relightRaf);
       props.onCanvasRef(null);
     };
   });
@@ -335,7 +338,16 @@ export function TextureStage(props: {
     }
 
     if (props.channel === 'relight') {
-      setLightPos({ x: Math.max(0, Math.min(1, u)), y: Math.max(0, Math.min(1, v)) });
+      pendingLight = { x: Math.max(0, Math.min(1, u)), y: Math.max(0, Math.min(1, v)) };
+      if (!relightRaf) {
+        relightRaf = requestAnimationFrame(() => {
+          relightRaf = 0;
+          if (pendingLight) {
+            setLightPos(pendingLight);
+            pendingLight = null;
+          }
+        });
+      }
     }
 
     const cx = Math.floor(u * canvas.width);

@@ -1,29 +1,13 @@
-export function BrandMark(props: { size?: number }) {
+export function BrandLogo(props: { size?: number }) {
   return (
-    <svg
+    <img
+      src="/cod2-icon.png"
       width={props.size ?? 24}
       height={props.size ?? 24}
-      viewBox="0 0 64 64"
-      fill="none"
-      aria-hidden="true"
-      class="shrink-0"
-    >
-      <rect width="64" height="64" rx="14" fill="#171b22" />
-      <rect x="2" y="2" width="60" height="60" rx="12" stroke="#343b4a" stroke-width="2" />
-      <path
-        d="M14 22V14H22M42 14H50V22M50 42V50H42M22 50H14V42"
-        stroke="#f59e0b"
-        stroke-width="3.2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-      <circle cx="32" cy="32" r="14" stroke="#f59e0b" stroke-opacity="0.34" stroke-width="2" />
-      <path
-        d="M32 19L35.4 27.6L44.6 28.2L37.5 34.1L39.8 43L32 38.1L24.2 43L26.5 34.1L19.4 28.2L28.6 27.6L32 19Z"
-        fill="#f59e0b"
-      />
-      <circle cx="32" cy="32" r="2.6" fill="#171b22" />
-    </svg>
+      alt="Call of Duty 2"
+      decoding="async"
+      class="shrink-0 rounded-[4px] object-contain"
+    />
   );
 }
 

@@ -331,33 +331,38 @@ export function TextureMetaPanel(props: {
           <span class="tabular text-[12px] text-text-2">{props.entry.modelCount}</span>
         </div>
         <Show
-          when={models().length > 0}
-          fallback={<p class="text-[12px] text-text-2">No stock XModel references</p>}
+          when={props.refsReady || props.entry.modelCount === 0}
+          fallback={<p class="text-[12px] text-text-2">Loading reverse references...</p>}
         >
-          <div class="max-h-36 divide-y divide-border overflow-y-auto border-y border-border">
-            <For each={models().slice(0, 100)}>
-              {(model) => (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (modelsEnabled) {
-                      props.onCloseInspector();
-                      navigateTo('models', `inspect=${encodeURIComponent(model)}`);
-                    } else {
-                      copyText(model);
-                    }
-                  }}
-                  title={modelsEnabled ? 'Open in XModel Studio' : 'Click to copy XModel ID'}
-                  class="flex w-full items-center justify-between gap-2 py-1 text-left text-[12px] transition-[color] duration-150 hover:text-accent"
-                >
-                  <span class="min-w-0 truncate font-mono text-text-0">{model}</span>
-                  <span class="shrink-0 text-text-2">
-                    {copied() === model ? 'copied' : modelsEnabled ? 'Open' : 'Copy'}
-                  </span>
-                </button>
-              )}
-            </For>
-          </div>
+          <Show
+            when={models().length > 0}
+            fallback={<p class="text-[12px] text-text-2">No stock XModel references</p>}
+          >
+            <div class="max-h-36 divide-y divide-border overflow-y-auto border-y border-border">
+              <For each={models().slice(0, 100)}>
+                {(model) => (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (modelsEnabled) {
+                        props.onCloseInspector();
+                        navigateTo('models', `inspect=${encodeURIComponent(model)}`);
+                      } else {
+                        copyText(model);
+                      }
+                    }}
+                    title={modelsEnabled ? 'Open in XModel Studio' : 'Click to copy XModel ID'}
+                    class="flex w-full items-center justify-between gap-2 py-1 text-left text-[12px] transition-[color] duration-150 hover:text-accent"
+                  >
+                    <span class="min-w-0 truncate font-mono text-text-0">{model}</span>
+                    <span class="shrink-0 text-text-2">
+                      {copied() === model ? 'copied' : modelsEnabled ? 'Open' : 'Copy'}
+                    </span>
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
         </Show>
       </section>
 
@@ -367,30 +372,35 @@ export function TextureMetaPanel(props: {
             <h3 class="text-[13px] font-semibold text-text-0">Effects (.efx)</h3>
             <span class="tabular text-[12px] text-text-2">{props.entry.fxCount}</span>
           </div>
-          <div class="max-h-32 divide-y divide-border overflow-y-auto border-y border-border">
-            <For each={fxs().slice(0, 80)}>
-              {(fx) => (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (effectsEnabled) {
-                      props.onCloseInspector();
-                      navigateTo('effects', `fx=${encodeURIComponent(fx)}`);
-                    } else {
-                      copyText(`fx/${fx}.efx`);
-                    }
-                  }}
-                  title={effectsEnabled ? 'Open in Effects Studio' : 'Click to copy effect path'}
-                  class="flex w-full items-center justify-between gap-2 py-1 text-left text-[12px] transition-[color] duration-150 hover:text-accent"
-                >
-                  <span class="min-w-0 truncate font-mono text-text-0">{fx}</span>
-                  <span class="shrink-0 text-text-2">
-                    {copied() === `fx/${fx}.efx` ? 'copied' : effectsEnabled ? 'Open' : 'Copy'}
-                  </span>
-                </button>
-              )}
-            </For>
-          </div>
+          <Show
+            when={props.refsReady}
+            fallback={<p class="text-[12px] text-text-2">Loading reverse references...</p>}
+          >
+            <div class="max-h-32 divide-y divide-border overflow-y-auto border-y border-border">
+              <For each={fxs().slice(0, 80)}>
+                {(fx) => (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (effectsEnabled) {
+                        props.onCloseInspector();
+                        navigateTo('effects', `fx=${encodeURIComponent(fx)}`);
+                      } else {
+                        copyText(`fx/${fx}.efx`);
+                      }
+                    }}
+                    title={effectsEnabled ? 'Open in Effects Studio' : 'Click to copy effect path'}
+                    class="flex w-full items-center justify-between gap-2 py-1 text-left text-[12px] transition-[color] duration-150 hover:text-accent"
+                  >
+                    <span class="min-w-0 truncate font-mono text-text-0">{fx}</span>
+                    <span class="shrink-0 text-text-2">
+                      {copied() === `fx/${fx}.efx` ? 'copied' : effectsEnabled ? 'Open' : 'Copy'}
+                    </span>
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
         </section>
       </Show>
 
@@ -400,9 +410,14 @@ export function TextureMetaPanel(props: {
             <h3 class="text-[13px] font-semibold text-text-0">Stock maps</h3>
             <span class="tabular text-[12px] text-text-2">{props.entry.mapCount}</span>
           </div>
-          <div class="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[12px] text-text-1">
-            <For each={maps()}>{(mapName) => <span>{mapName}</span>}</For>
-          </div>
+          <Show
+            when={props.refsReady}
+            fallback={<p class="text-[12px] text-text-2">Loading reverse references...</p>}
+          >
+            <div class="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[12px] text-text-1">
+              <For each={maps()}>{(mapName) => <span>{mapName}</span>}</For>
+            </div>
+          </Show>
         </section>
       </Show>
     </aside>

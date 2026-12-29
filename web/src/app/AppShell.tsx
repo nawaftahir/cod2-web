@@ -13,7 +13,7 @@ import {
   modModalOpen,
   openModModal,
 } from '../lib/sources';
-import { BrandMark, IconPlus, IconSearch } from '../components/Icons';
+import { BrandLogo, IconPlus, IconSearch } from '../components/Icons';
 import { TexturesView } from '../features/textures/TexturesView';
 
 const ModModal = lazy(() => import('./ModModal').then((m) => ({ default: m.ModModal })));
@@ -61,7 +61,7 @@ export function AppShell() {
             }}
             class="flex shrink-0 items-center gap-2.5 text-text-0 no-underline"
           >
-            <BrandMark size={24} />
+            <BrandLogo size={26} />
             <span class="text-[16px] font-semibold tracking-tight text-text-0">CoD2 Studio</span>
           </a>
 

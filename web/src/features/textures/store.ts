@@ -341,8 +341,13 @@ export function clearAllTextureFilters(): void {
   writeTextureUrlParams();
 }
 
-export function refreshCustomTexturesFromVfs(): Promise<void> {
-  return indexCustomTexturesFromVfs(getActiveGameFs(), stockByIdMap);
+export async function refreshCustomTexturesFromVfs(): Promise<void> {
+  if (manifestStatus() !== 'ready') return;
+  await indexCustomTexturesFromVfs(getActiveGameFs(), stockByIdMap);
+  if (customTextures().length === 0 && modsOnly()) {
+    setModsOnly(false);
+    writeTextureUrlParams();
+  }
 }
 
 function isRefsManifest(value: unknown): value is RawTexturesRefsManifest {

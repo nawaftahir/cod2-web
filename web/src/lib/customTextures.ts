@@ -123,11 +123,11 @@ export async function indexCustomTexturesFromVfs(
     const id = path.slice(7, -4);
     const idLow = id.toLowerCase();
     const isCustomSrc = isCustomOrigin(origin);
-    if (!isCustomSrc && stockMap.has(idLow)) continue;
+    if (!isCustomSrc && (stockMap.size === 0 || stockMap.has(idLow))) continue;
     const sourceName =
       origin?.kind === 'archive'
         ? (origin.archive.split('/').pop()?.replace(/#\d+$/, '') ?? origin.archive)
-        : (origin?.source ?? 'local');
+        : (origin?.source ?? 'mod');
     candidates.push({ path, id, sourceName });
   }
 
