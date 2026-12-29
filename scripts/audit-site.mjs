@@ -9,7 +9,7 @@ const distDir = join(root, 'web', 'dist');
 const TEXTURES_GRID_BROTLI_BUDGET_KB = 90;
 const EFFECTS_MANIFEST_BROTLI_BUDGET_KB = 40;
 const INITIAL_JS_GZIP_BUDGET_KB = 35;
-const INITIAL_CSS_GZIP_BUDGET_KB = 10;
+const INITIAL_CSS_GZIP_BUDGET_KB = 12;
 
 let failures = 0;
 

@@ -6,6 +6,7 @@ Unified, local-first Call of Duty 2 web platform built with SolidJS 2, Vite 8, T
 - **Models (`/models`, `/xmodel-gallery`):** XModel v20 catalog, CoD2 DX9-equivalent 3D Studio, attachments/viewhands composer, XAnim playback, and `.glb` export
 - **Effects (`/effects`, `/fx`):** Real-time 3D `.efx` particle studio with multi-surface test rigs, curve plots, and live `.efx` hot-reload editing
 - **Animations (`/anims`):** XAnim list with note search, playback on a model that fits, notes on the timeline, any `.efx` tried on a note, and script lines to copy
+- **Sounds (`/sounds`):** Sound aliases and sound files with search, playback at any distance, falloff curves, the files an alias can pick on each map, and script lines to copy
 - **Demo Viewer (`/demo`, planned):** Local-first 2D tactical map, competitive match analytics, and deterministic 3D replay playback
 
 The stock Call of Duty 2 files are hosted with the site, so everything opens with no setup. Mods and custom maps are `.iwd` files you add yourself. They are read in your browser and never uploaded.

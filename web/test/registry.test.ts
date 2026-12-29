@@ -47,6 +47,11 @@ describe('route registry and aliases', () => {
       matchedPath: '/animations',
       inlineAssetId: null,
     });
+    expect(resolveFeaturePath('/sounds/weap_m1garand_fire', false)).toEqual({
+      feature: 'sounds',
+      matchedPath: '/sounds',
+      inlineAssetId: 'weap_m1garand_fire',
+    });
     expect(resolveFeaturePath('/demos', true).feature).toBe('demo');
     expect(resolveFeaturePath('/mvm', true).feature).toBe('studio');
   });

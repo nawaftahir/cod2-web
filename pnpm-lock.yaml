@@ -336,6 +336,9 @@ importers:
       '@cod2-web/renderer':
         specifier: workspace:*
         version: link:../packages/cod2-web-core/packages/renderer
+      '@cod2-web/sound':
+        specifier: workspace:*
+        version: link:../packages/cod2-web-core/packages/sound
       '@cod2-web/vfs':
         specifier: workspace:*
         version: link:../packages/cod2-web-core/packages/vfs

@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js';
 
-export type FeatureId = 'textures' | 'models' | 'effects' | 'anims' | 'demo' | 'studio';
+export type FeatureId = 'textures' | 'models' | 'effects' | 'anims' | 'sounds' | 'demo' | 'studio';
 
 export interface FeatureDef {
   readonly id: FeatureId;
@@ -42,6 +42,14 @@ export const FEATURES: readonly FeatureDef[] = [
     aliases: ['/animations'],
     label: 'Animations',
     description: 'XAnim browser, model playback, notetracks, and effect-on-note testing',
+    enabled: true,
+  },
+  {
+    id: 'sounds',
+    path: '/sounds',
+    aliases: [],
+    label: 'Sounds',
+    description: 'Sound aliases and sound files: listen, distances, and script lines',
     enabled: true,
   },
   {

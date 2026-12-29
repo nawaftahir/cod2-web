@@ -55,7 +55,7 @@ export function parseAnimQuery(raw: string): AnimSearchTerm[] {
   return terms;
 }
 
-function cmpNum(actual: number, op: AnimSearchTerm['op'], target: number): boolean {
+export function cmpNum(actual: number, op: AnimSearchTerm['op'], target: number): boolean {
   if (!Number.isFinite(target)) return false;
   switch (op) {
     case '>=':
@@ -71,7 +71,7 @@ function cmpNum(actual: number, op: AnimSearchTerm['op'], target: number): boole
   }
 }
 
-function parseBool(v: string): boolean | null {
+export function parseBool(v: string): boolean | null {
   if (v === '1' || v === 'yes' || v === 'true' || v === 'y') return true;
   if (v === '0' || v === 'no' || v === 'false' || v === 'n') return false;
   return null;

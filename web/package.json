@@ -15,6 +15,7 @@
     "@cod2-web/engine": "workspace:*",
     "@cod2-web/formats": "workspace:*",
     "@cod2-web/renderer": "workspace:*",
+    "@cod2-web/sound": "workspace:*",
     "@cod2-web/vfs": "workspace:*",
     "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/jetbrains-mono": "^6.0.1",

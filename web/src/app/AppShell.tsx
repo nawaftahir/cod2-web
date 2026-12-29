@@ -24,6 +24,7 @@ const CommandPalette = lazy(() =>
 const ModelsView = lazy(() => import('../features/models/ModelsView'));
 const EffectsView = lazy(() => import('../features/effects/EffectsView'));
 const AnimsView = lazy(() => import('../features/anims/AnimsView'));
+const SoundsView = lazy(() => import('../features/sounds/SoundsView'));
 
 function bindShellShortcuts(togglePalette: () => void): () => void {
   const onKey = (e: KeyboardEvent) => {
@@ -70,10 +71,15 @@ export function AppShell() {
   let navEl: HTMLElement | undefined;
 
   // On a narrow screen the open page can be outside the visible part of the bar
+  const showOpenTab = () => {
+    navEl?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+  };
   createEffect(
     () => activeFeature(),
     () => {
-      navEl?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+      showOpenTab();
+      // The tabs get wider when the font arrives
+      void document.fonts.ready.then(showOpenTab);
     },
   );
 
@@ -200,6 +206,17 @@ export function AppShell() {
               }
             >
               <AnimsView />
+            </Loading>
+          </Show>
+          <Show when={activeFeature() === 'sounds'}>
+            <Loading
+              fallback={
+                <div class="flex flex-1 items-center justify-center text-[13px] text-text-1">
+                  Loading Sounds...
+                </div>
+              }
+            >
+              <SoundsView />
             </Loading>
           </Show>
         </Errored>
