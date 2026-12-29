@@ -7,7 +7,7 @@ Unified, local-first Call of Duty 2 web platform built with SolidJS 2, Vite 8, T
 - **Effects (`/effects`, `/fx`):** Real-time 3D `.efx` particle studio with multi-surface test rigs, curve plots, and live `.efx` hot-reload editing
 - **Demo Viewer (`/demo`):** Local-first 2D tactical map, competitive match analytics, and deterministic 3D replay playback
 
-Game files (`main/` or custom `.iwd` archives) are mounted locally in the browser via the File System Access API and are never hosted or uploaded.
+Stock Call of Duty 2 files are served automatically via `VITE_GAME_FILES_URL` (default `/game` in local dev from `COD2_PATH`), while custom mod and map `.iwd` archives can be loaded directly in the browser session without uploading anything to a server.
 
 ## Development
 

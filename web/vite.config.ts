@@ -3,7 +3,8 @@ import { extname, join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import solid from '@solidjs/vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { GameFilesServer } from '../packages/cod2-web-core/packages/vfs/src/node.js';
 
 const ROOT_DIR = resolve(import.meta.dirname, '..');
 const ASSETS_DIST = join(ROOT_DIR, '.assets-dist');
@@ -21,10 +22,35 @@ const MIME: Record<string, string> = {
   '.gz': 'application/gzip',
 };
 
-function cod2DevAssetsPlugin(): Plugin {
+function resolveCod2Main(envCod2Path?: string): string | null {
+  const candidates = [
+    process.env.COD2_PATH,
+    envCod2Path,
+    join(ROOT_DIR, 'game', 'main'),
+    join(ROOT_DIR, 'game'),
+    resolve(ROOT_DIR, '..', '..', 'main'),
+  ].filter((p): p is string => Boolean(p && p.trim().length > 0));
+
+  for (const raw of candidates) {
+    const dir = resolve(raw);
+    if (existsSync(join(dir, 'iw_00.iwd'))) return dir;
+    if (existsSync(join(dir, 'main', 'iw_00.iwd'))) return join(dir, 'main');
+  }
+  return null;
+}
+
+function cod2DevAssetsPlugin(envCod2Path?: string): Plugin {
   return {
     name: 'cod2-web-dev-assets',
     configureServer(server) {
+      const gameMain = resolveCod2Main(envCod2Path);
+      if (gameMain) {
+        console.log(`[cod2-web] Serving stock CoD2 game files from ${gameMain} at /game/`);
+        server.middlewares.use('/game/', new GameFilesServer(gameMain).handle);
+      } else {
+        console.warn('[cod2-web] Set COD2_PATH to serve live stock CoD2 game files at /game/.');
+      }
+
       server.middlewares.use('/assets-dist/', (req, res, next) => {
         const cleanPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
         const full = resolve(ASSETS_DIST, '.' + cleanPath);
@@ -77,8 +103,10 @@ function cod2DevAssetsPlugin(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [solid(), tailwindcss(), cod2DevAssetsPlugin()],
+export default defineConfig(({ mode }) => {
+  const rootEnv = loadEnv(mode, ROOT_DIR, '');
+  return {
+    plugins: [solid(), tailwindcss(), cod2DevAssetsPlugin(rootEnv.COD2_PATH)],
   resolve: {
     conditions: ['source'],
   },
@@ -118,6 +146,11 @@ export default defineConfig({
               priority: 20,
             },
             {
+              name: 'cod2-vfs',
+              test: /cod2-web-core[\\/]packages[\\/]vfs/,
+              priority: 15,
+            },
+            {
               name: 'cod2-formats',
               test: /cod2-web-core[\\/]packages[\\/]formats/,
               priority: 15,
@@ -137,4 +170,5 @@ export default defineConfig({
       },
     },
   },
+  };
 });
