@@ -1,6 +1,14 @@
 import { createSignal } from 'solid-js';
 
-export type FeatureId = 'textures' | 'models' | 'effects' | 'anims' | 'sounds' | 'demo' | 'studio';
+export type FeatureId =
+  | 'textures'
+  | 'models'
+  | 'effects'
+  | 'anims'
+  | 'sounds'
+  | 'weapons'
+  | 'demo'
+  | 'studio';
 
 export interface FeatureDef {
   readonly id: FeatureId;
@@ -50,6 +58,14 @@ export const FEATURES: readonly FeatureDef[] = [
     aliases: [],
     label: 'Sounds',
     description: 'Sound aliases and sound files: listen, distances, and script lines',
+    enabled: true,
+  },
+  {
+    id: 'weapons',
+    path: '/weapons',
+    aliases: [],
+    label: 'Weapons',
+    description: 'Weapon files: damage, fire rate, reload, compare, and edit',
     enabled: true,
   },
   {
