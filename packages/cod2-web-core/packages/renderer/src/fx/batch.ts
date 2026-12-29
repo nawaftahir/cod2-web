@@ -104,7 +104,8 @@ export class FxSpriteBatch {
 
     /** The material feathers (`featherParms`): drawn soft against the scene by `FxSpriteList.drawFeathered`. */
     get feathers(): boolean {
-        return (this.material.uniforms.featherParms.value as THREE.Vector4).x > 0;
+        // A material that distorts has none
+        return !this.distorts && (this.material.uniforms.featherParms.value as THREE.Vector4).x > 0;
     }
 
     /** Starts a frame. */

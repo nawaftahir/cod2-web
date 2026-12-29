@@ -114,6 +114,8 @@ export class EffectsViewport {
   private seed = 1337;
   /** Size of the effect as the camera was last fit to it. */
   private viewRadius = 90;
+  /** The frame without its sprites, for heat haze. */
+  private frameCopy: THREE.FramebufferTexture | null = null;
 
   private frameRequest = 0;
   private lastFrame = 0;
@@ -129,6 +131,8 @@ export class EffectsViewport {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+    // A frame can take two passes, draw() resets the counts
+    this.renderer.info.autoReset = false;
 
     this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.enableDamping = true;
@@ -359,6 +363,7 @@ export class EffectsViewport {
     this.wrap = null;
     this.canvas.remove();
     this.fx?.dispose();
+    this.frameCopy?.dispose();
     this.tracker.dispose();
     this.controls.dispose();
     this.renderer.dispose();
@@ -555,6 +560,7 @@ export class EffectsViewport {
   }
 
   private draw(): void {
+    this.renderer.info.reset();
     const time = this.timeline?.time ?? 0;
     sceneToGame(this.camera.position, this.eye);
     this.uniforms.eyePosition.value.copy(this.eye);
@@ -568,7 +574,28 @@ export class EffectsViewport {
       this.stage.updateLights(this.fx.lights);
     }
     this.sceneLights.apply(this.uniforms, this.camera, this.eye);
+    const sprites = this.fx?.sprites;
+    if (!sprites?.distorted) {
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+    // Heat haze bends what is behind it, so it needs a picture of the rest first
+    sprites.mesh.visible = false;
     this.renderer.render(this.scene, this.camera);
+    sprites.mesh.visible = true;
+    sprites.drawFeathered(this.renderer, this.camera, null, this.copyFrame());
+  }
+
+  private copyFrame(): THREE.Texture {
+    const { width, height } = this.renderer.domElement;
+    if (this.frameCopy?.image.width !== width || this.frameCopy.image.height !== height) {
+      this.frameCopy?.dispose();
+      this.frameCopy = new THREE.FramebufferTexture(width, height);
+      this.frameCopy.minFilter = THREE.LinearFilter;
+      this.frameCopy.magFilter = THREE.LinearFilter;
+    }
+    this.renderer.copyFramebufferToTexture(this.frameCopy);
+    return this.frameCopy;
   }
 
   private report(now: number): void {
