@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.assets-dist/
+.deploy-dist/
+.wrangler/
+tools/cod2-export/build/
+.env
+.env.local
+web/.env
+web/.env.local
+*.dm_1
+*.mp4
+*.log
+.DS_Store
+*.tsbuildinfo
+packages/cod2-web-core/packages/*/dist/
+packages/cod2-web-core/packages/*/*.tsbuildinfo

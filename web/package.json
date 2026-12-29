@@ -1,0 +1,33 @@
+{
+  "name": "@cod2-studio/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cod2-web/cgame": "workspace:*",
+    "@cod2-web/engine": "workspace:*",
+    "@cod2-web/formats": "workspace:*",
+    "@cod2-web/renderer": "workspace:*",
+    "@cod2-web/vfs": "workspace:*",
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
+    "@solidjs/web": "^2.0.6",
+    "solid-js": "^2.0.6",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/three": "^0.188.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
