@@ -225,3 +225,12 @@ test('two folders of the same name keep their own archives', async () => {
     assert.equal(await read(fs, 'a.txt'), 'second');
     assert.equal(await read(fs, 'only_first.txt'), 'first only');
 });
+
+test('a linked path reads the other file, never over a file that is there', async () => {
+    const fs = await GameFileSystem.open([folder('main', { 'maps/mp/a.d3dbsp': 'a', 'maps/mp/b.d3dbsp': 'b' })]);
+    assert.equal(fs.link('maps/mp/A_fix.d3dbsp', 'maps/mp/a.d3dbsp'), true);
+    assert.equal(await read(fs.at(ReadPriority.High), 'maps/mp/a_fix.d3dbsp'), 'a');
+    assert.equal(fs.link('maps/mp/b.d3dbsp', 'maps/mp/a.d3dbsp'), false);
+    assert.equal(await read(fs, 'maps/mp/b.d3dbsp'), 'b');
+    assert.equal(fs.link('maps/mp/d_fix.d3dbsp', 'maps/mp/d.d3dbsp'), false);
+});

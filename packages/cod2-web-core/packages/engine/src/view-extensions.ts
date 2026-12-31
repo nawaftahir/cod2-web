@@ -97,7 +97,7 @@ export interface HudPolicy {
     /**
      * Not the game's: the game's own 2D (`CG_Draw2D`: the crosshair, the HUD, its elements, the messages, the chat, the
      * scoreboard ...); off, only the extensions' 2D under the HUD (`hud2DOnly`'s, else all of theirs), e.g. a map seen
-     * from above by a spectator fixed over it. The menus and the console stay.
+     * from above by a spectator fixed over it. The menus, the console and the scope overlay (`scopeOverlay`) stay.
      */
     game2D: boolean;
 }

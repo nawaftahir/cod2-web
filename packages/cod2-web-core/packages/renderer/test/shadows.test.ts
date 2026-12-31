@@ -31,6 +31,7 @@ function casters(model: AnimatedModel, distances: number[]): ShadowCaster[] {
     const root = new THREE.Group();
     root.matrixAutoUpdate = false;
     root.matrix.copy(GAME_TO_SCENE);
+    root.matrixWorldNeedsUpdate = true;
     return distances.map((d) => {
         const m = model.instance();
         m.place({ origin: [d, 0, 0], angles: [0, 0, 0] });

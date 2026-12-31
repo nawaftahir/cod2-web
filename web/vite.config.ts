@@ -162,8 +162,14 @@ export default defineConfig(({ mode }) => {
               priority: 15,
             },
             {
+              // Enough to read a demo: the 2D view does without the engine
+              name: 'cod2-game',
+              test: /cod2-web-core[\\/]packages[\\/](cgame|game|net)[\\/]/,
+              priority: 12,
+            },
+            {
               name: 'cod2-engine',
-              test: /cod2-web-core[\\/]packages[\\/](engine|cgame|game|net|server|sound|ui|script)/,
+              test: /cod2-web-core[\\/]packages[\\/](engine|server|sound|ui|script)/,
               priority: 10,
             },
           ],

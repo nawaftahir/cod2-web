@@ -600,9 +600,10 @@ export function cancelDemoStart(): void {
  * first gamestate is read (`CL_PlayDemo_f`), the player animations load meanwhile. A demo that can't be read at all (no
  * gamestate) is refused with an error and what was shown stays; one without snapshots is refused once read (its map
  * stays, the free camera on it); a truncated or partly broken demo plays up to where it can be read, with a warning; a
- * demo of a map that is not in the game folder plays in the empty world (`openMap`).
+ * demo of a map that is not in the game folder plays in the empty world (`openMap`). `opened`: the demo read already
+ * (`PlayDemoOptions.playback`).
  */
-export async function playDemoBytes(v: Engine, bytes: Uint8Array, path: string, warm = true): Promise<DemoMode | null> {
+export async function playDemoBytes(v: Engine, bytes: Uint8Array, path: string, warm = true, opened?: DemoPlayback): Promise<DemoMode | null> {
     if (!v.fs || !v.clientViewReady) {
         reportError(v, `Can't play demo ${path}: no game folder is open`);
         return null;
@@ -625,12 +626,32 @@ export async function playDemoBytes(v: Engine, bytes: Uint8Array, path: string, 
             }
         });
     };
+    const onStart = (mapname: string, gametype: string): void => {
+        if (!current() || !mapname || !v.fs) {
+            return;
+        }
+        // CL_PlayDemo_f: what was shown stops, CA_CONNECTED; the demo's gamestate names the map (CL_DownloadsComplete
+        // -> UI_SetMap), which loads while the rest of the demo is read
+        v.demo = null;
+        v.live.stop();
+        v.live.online = false;
+        v.loading.begin(mapname, gametype, ConnState.Connected);
+        const map = mapPath(mapname);
+        if (v.fs.exists(map)) {
+            v.emit('mapPicked', map);
+        }
+        mapLoad = openMap(v, map, { demo: { name, gametype, startTime } });
+        load = mapLoadGeneration();
+    };
     let playback: DemoPlayback;
     // Not the game's: the first pass for the page's progress display (`Engine.tasks`)
     const total = formatMegabytes(bytes.length);
     const scanTask = v.startTask('demo-scan', `Reading ${name}`, 0, `0 / ${total}`);
     try {
-        playback = await DemoPlayback.open(bytes, {
+        if (opened) {
+            onStart(opened.info.mapname, opened.info.gametype);
+        }
+        playback = opened ?? await DemoPlayback.open(bytes, {
             onProgress: (read, size) => scanTask.update(read / size, `${formatMegabytes(read)} / ${total}`),
             // Not the game's: the pass runs in a worker (`EngineOptions.createDemoScanWorker`), the map loads meanwhile;
             // the first view's files are read as soon as it is known
@@ -642,23 +663,7 @@ export async function playDemoBytes(v: Engine, bytes: Uint8Array, path: string, 
                     prefetchFirstView(v, game);
                 }
             },
-            onStart: (mapname, gametype) => {
-                if (!current() || !mapname || !v.fs) {
-                    return;
-                }
-                // CL_PlayDemo_f: what was shown stops, CA_CONNECTED; the demo's gamestate names the map (CL_DownloadsComplete
-                // -> UI_SetMap), which loads while the rest of the demo is read
-                v.demo = null;
-                v.live.stop();
-                v.live.online = false;
-                v.loading.begin(mapname, gametype, ConnState.Connected);
-                const map = mapPath(mapname);
-                if (v.fs.exists(map)) {
-                    v.emit('mapPicked', map);
-                }
-                mapLoad = openMap(v, map, { demo: { name, gametype, startTime } });
-                load = mapLoadGeneration();
-            },
+            onStart,
         });
     } catch (e) {
         scanTask.end(e);

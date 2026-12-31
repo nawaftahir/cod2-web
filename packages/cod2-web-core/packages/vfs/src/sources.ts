@@ -379,7 +379,7 @@ class HttpFileRandomAccess implements RandomAccess {
             }
         }
         if (whole || this.gzip) {
-            const bytes = await scheduled(this.options, this.url, this.size, options, (priority, received) => this.readWhole(priority, received));
+            const bytes = await scheduled(this.options, this.url, this.size, options, (priority, received) => retryLost(() => this.readWhole(priority, received)));
             return whole ? bytes : bytes.subarray(offset, end + 1);
         }
         return readRange(this.url, this.size, offset, end, this.options, options);
@@ -406,6 +406,24 @@ class HttpFileRandomAccess implements RandomAccess {
     }
 }
 
+/** Not the game's: waits before asking again after the connection was lost (ms). */
+const RETRY_WAITS = [300, 1500];
+
+/** Runs a download again when the connection was lost on the way (`fetch` throws a TypeError then), as when Wi-Fi changes. */
+async function retryLost<T>(download: () => Promise<T>): Promise<T> {
+    for (const wait of RETRY_WAITS) {
+        try {
+            return await download();
+        } catch (error) {
+            if (!(error instanceof TypeError)) {
+                throw error;
+            }
+            await new Promise((resolve) => setTimeout(resolve, wait));
+        }
+    }
+    return download();
+}
+
 /** `promise`, running `forget` when it fails (a kept promise of a request: the next use tries again). */
 function forgetFailure<T>(promise: Promise<T>, forget: () => void): Promise<T> {
     promise.catch(forget);
@@ -420,7 +438,7 @@ async function fetchManifest(base: string, manifest: string, options: ManifestOp
         return known;
     }
     const doFetch = options.fetch ?? fetch;
-    const response = await doFetch(url, options.init);
+    const response = await retryLost(() => doFetch(url, options.init));
     if (!response.ok) {
         throw new Error(`${base}: manifest not found (status ${response.status})`);
     }

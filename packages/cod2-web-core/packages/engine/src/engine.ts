@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { FetchScheduler, ReadPriority, type GameFileSystem } from '@cod2-web/vfs';
-import { createSceneUniforms, SceneLights, ShadowCookies, type AssetManager, type SunRenderer, type PlayerCharacter, type World } from '@cod2-web/renderer';
+import { createSceneUniforms, SceneLights, ShadowCookies, type AssetManager, type SunRenderer, type PlayerCharacter, type TextureQuality, type World } from '@cod2-web/renderer';
 import {
     Key, WebGLQuadRenderer, type CrosshairPainter, type GameMessages, type HudElemPainter, type MenuDef, type MenuSystem, type ScoreboardView,
 } from '@cod2-web/ui';
 import {
     CollisionWorld, createTrace, DvarFlags, DvarRegistry, EntityFlags, getViewmodelWeaponIndex, PmType, type Dvar, type WeaponDef, type WeaponDefs,
 } from '@cod2-web/game';
-import type { CompassFade, HealthBar, WeaponSelect, ClientGame, DemoScanObservers } from '@cod2-web/cgame';
+import type { CompassFade, HealthBar, WeaponSelect, ClientGame, DemoPlayback, DemoScanObservers } from '@cod2-web/cgame';
 import type { PlayerController } from './client/player.js';
 import type { GameConsole } from './client/console.js';
 import type { CommandSystem } from './client/command-buffer.js';
@@ -141,6 +141,8 @@ export interface EngineOptions {
     viewSize?(): { width: number; height: number };
     /** The canvas to draw into (none: the renderer makes one; `Engine.mount` puts it into an element). */
     canvas?: HTMLCanvasElement;
+    /** Not the game's: false: the canvas is not antialiased, `Engine.sceneSamples` says how the 3D in it is. None: it is, for good. */
+    antialias?: boolean;
     /** The debug build's cheat gates (the CoD2x x-ray's `cg_xray` is no cheat then). */
     debugBuild?: boolean;
     /**
@@ -214,6 +216,8 @@ export interface PlayDemoOptions {
      * default.
      */
     warm?: boolean;
+    /** Not the game's: the demo read already by the app (`DemoPlayback.open` of the same bytes): not read again. */
+    playback?: DemoPlayback;
 }
 
 /** The picture's box in the view (CSS pixels): the canvas, or the render size fit in with strips around (`ViewExtension.viewBox`). */
@@ -519,7 +523,7 @@ export class Engine {
     constructor(options: EngineOptions = {}) {
         this.params = options.params ?? new URLSearchParams();
         this.hasInput = options.hasInput ?? (() => true);
-        const renderer = this.renderer = new THREE.WebGLRenderer({ antialias: true, canvas: options.canvas });
+        const renderer = this.renderer = new THREE.WebGLRenderer({ antialias: options.antialias ?? true, canvas: options.canvas });
         this.viewSize = options.viewSize ?? (() => {
             const parent = renderer.domElement.parentElement;
             return parent ? { width: parent.clientWidth, height: parent.clientHeight } : { width: innerWidth, height: innerHeight };
@@ -733,6 +737,18 @@ export class Engine {
      */
     minPixelRatio = 0;
     maxPixelRatio = 2;
+    /** Not the game's: the MSAA samples of the 3D picture (`r_aaSamples`), at any time; null: like the canvas (`EngineOptions.antialias`). */
+    sceneSamples: number | null = null;
+
+    private textures: TextureQuality | undefined = undefined;
+    /** Not the game's: the texture settings, at any time (`AssetManager.setQuality`); none: the best. */
+    get textureQuality(): TextureQuality | undefined {
+        return this.textures;
+    }
+    set textureQuality(quality: TextureQuality) {
+        this.textures = quality;
+        this.assets?.setQuality(quality);
+    }
 
     /** The pixels per CSS pixel the picture is drawn with (`minPixelRatio`, `maxPixelRatio`). */
     private pixelRatio(): number {
@@ -754,7 +770,7 @@ export class Engine {
     playDemo(demo: string | Uint8Array, options: PlayDemoOptions = {}): Promise<DemoMode | null> {
         setParam(this.params, 't', options.time ? String(options.time) : null);
         setParam(this.params, 'pause', options.paused ? '' : null);
-        return typeof demo === 'string' ? startDemo(this, demoPath(demo)) : playDemoBytes(this, demo, options.name ?? 'demo.dm_1', options.warm ?? true);
+        return typeof demo === 'string' ? startDemo(this, demoPath(demo)) : playDemoBytes(this, demo, options.name ?? 'demo.dm_1', options.warm ?? true, options.playback);
     }
 
     /** Runs console text in the focused client's command buffer at once (dvars, binds, commands; `;` and new lines split). */

@@ -11,9 +11,12 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@cod2-studio/analytics": "workspace:*",
     "@cod2-web/cgame": "workspace:*",
     "@cod2-web/engine": "workspace:*",
     "@cod2-web/formats": "workspace:*",
+    "@cod2-web/game": "workspace:*",
+    "@cod2-web/net": "workspace:*",
     "@cod2-web/renderer": "workspace:*",
     "@cod2-web/sound": "workspace:*",
     "@cod2-web/ui": "workspace:*",

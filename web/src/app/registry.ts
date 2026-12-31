@@ -82,8 +82,8 @@ export const FEATURES: readonly FeatureDef[] = [
     path: '/demo',
     aliases: ['/demos'],
     label: 'Demo Viewer',
-    description: '2D tactical map, match analytics, and 3D replay viewer',
-    enabled: false,
+    description: 'Watch a demo from above and in 3D, with the scoreboard, rounds and kills',
+    enabled: true,
   },
   {
     id: 'studio',

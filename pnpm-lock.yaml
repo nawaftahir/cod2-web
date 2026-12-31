@@ -201,6 +201,19 @@ importers:
         specifier: ^7.1.2
         version: 7.1.2
 
+  packages/analytics:
+    dependencies:
+      '@cod2-web/cgame':
+        specifier: workspace:*
+        version: link:../cod2-web-core/packages/cgame
+      '@cod2-web/net':
+        specifier: workspace:*
+        version: link:../cod2-web-core/packages/net
+    devDependencies:
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
+
   packages/cod2-web-core/packages/cgame:
     dependencies:
       '@cod2-web/formats':
@@ -324,6 +337,9 @@ importers:
 
   web:
     dependencies:
+      '@cod2-studio/analytics':
+        specifier: workspace:*
+        version: link:../packages/analytics
       '@cod2-web/cgame':
         specifier: workspace:*
         version: link:../packages/cod2-web-core/packages/cgame
@@ -333,6 +349,12 @@ importers:
       '@cod2-web/formats':
         specifier: workspace:*
         version: link:../packages/cod2-web-core/packages/formats
+      '@cod2-web/game':
+        specifier: workspace:*
+        version: link:../packages/cod2-web-core/packages/game
+      '@cod2-web/net':
+        specifier: workspace:*
+        version: link:../packages/cod2-web-core/packages/net
       '@cod2-web/renderer':
         specifier: workspace:*
         version: link:../packages/cod2-web-core/packages/renderer

@@ -436,6 +436,8 @@ export async function loadWorld(assets: AssetManager, mapPath: string, uniforms:
     root.add(brushModels);
     root.add(staticModels);
     root.updateMatrixWorld(true);
+    // Not the game's: these never move, so the scene's walk of every frame leaves them out
+    staticModels.updateMatrixWorld = () => {};
 
     const visibility = new WorldVisibility(bsp);
     filterStaticModelsIntoCells(staticModels, visibility);

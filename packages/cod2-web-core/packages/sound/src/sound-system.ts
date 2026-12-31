@@ -287,6 +287,17 @@ export class SoundSystem {
         this.startBackground(this.ambientStream, ambient, 0);
     }
 
+    /** Not the game's: what the page hears as a stream too, for a recording of the page's; null without sound. */
+    capture(): { stream: MediaStream; stop: () => void } | null {
+        const output = this.output;
+        if (!this.realtime || !output || this.context !== this.realtime) {
+            return null;
+        }
+        const node = this.realtime.createMediaStreamDestination();
+        output.connect(node);
+        return { stream: node.stream, stop: () => output.disconnect(node) };
+    }
+
     /**
      * Not the game's: the page's sounds go on silent (`silent`: an app's view that is not shown, another of its views is),
      * or are heard again; a render's sounds are always heard.

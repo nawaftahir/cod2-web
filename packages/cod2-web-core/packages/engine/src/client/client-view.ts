@@ -291,6 +291,8 @@ export class ClientView {
     private respawned: { game: ClientGame; count: number } | null = null;
     /** The entities drawn this frame (`drawEntities`). */
     private readonly seen = new Set<number>();
+    /** Not the game's: the turret of the player an app's view follows (`Engine.demoViewSource`), aimed as they look. */
+    gunner: { readonly turret: number; readonly angles: readonly number[] } | null = null;
     /** Where the last step placed the players on a turret (`gunnerPlacement`), by entity number. */
     private readonly mounted = new Map<number, { origin: [number, number, number]; angles: [number, number, number] }>();
     /** The animation protocol of the server this frame (`ClientGame.cod2xProtocol`). */
@@ -1106,6 +1108,10 @@ export class ClientView {
     private turretAim(game: ClientGame, ce: ClientEntity): [number, number, number] {
         const es = ce.current;
         const ps = game.ps;
+        if (this.gunner?.turret === es.number) {
+            const [pitch, yaw] = this.gunner.angles;
+            return [angleSubtract(pitch, ce.lerpAngles[0]), angleSubtract(yaw, ce.lerpAngles[1]), es.angles2[2]];
+        }
         if (ps && ps.eFlags & EntityFlags.Turret && ps.viewlocked_entNum === es.number) {
             return [angleSubtract(ps.viewangles[0], ce.lerpAngles[0]), angleSubtract(ps.viewangles[1], ce.lerpAngles[1]), es.angles2[2]];
         }

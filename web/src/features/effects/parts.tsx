@@ -4,6 +4,9 @@ import { IconCheck, IconCopy } from '../../components/Icons';
 
 export const BUTTON =
   'inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded border border-border bg-bg-0 px-2 text-[11px] text-text-1 hover:border-border-strong hover:text-text-0 aria-pressed:bg-bg-3 aria-pressed:text-text-0';
+/** The one thing to do next. */
+export const MAIN_BUTTON =
+  'inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded bg-accent px-3 text-[12px] font-medium text-bg-0 transition-[background-color] duration-150 hover:bg-accent-bright';
 export const FIELD =
   'h-7 min-w-0 rounded border border-border bg-bg-0 px-2 text-[12px] text-text-0 focus:border-accent focus:outline-none';
 

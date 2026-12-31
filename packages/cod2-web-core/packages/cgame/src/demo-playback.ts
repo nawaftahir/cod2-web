@@ -3,7 +3,7 @@ import {
     type ServerMessageResult, type Snapshot,
 } from '@cod2-web/net';
 import type { StateReader, StateWriter } from '@cod2-web/formats';
-import { ClientGame, type ClientGameState, type QueuedServerCommand } from './client-game.js';
+import { ClientGame, type ClientGameState, type GameEvent, type QueuedServerCommand } from './client-game.js';
 import { DemoTimelineBuilder, type DemoTimeline } from './demo-timeline.js';
 
 /** What the demo time passed: reliable commands and configstring changes, in order. */
@@ -58,9 +58,11 @@ export interface DemoScanObserver<T = unknown> {
     readonly name: string;
     /**
      * A snapshot of the pass (its server time, entities and player state), after the pass's client game took it and the
-     * time line (`timeline`, so far) read it; `newGamestate`: the first after a gamestate.
+     * time line (`timeline`, so far) read it; `newGamestate`: the first after a gamestate; `commands`, `events`: what it
+     * brought (server commands: prints, chat, sounds; events of the entities).
      */
-    snapshot(time: number, game: ClientGame, entities: readonly EntityState[], ps: PlayerState, newGamestate: boolean, timeline: DemoTimeline): void;
+    snapshot(time: number, game: ClientGame, entities: readonly EntityState[], ps: PlayerState, newGamestate: boolean, timeline: DemoTimeline,
+        commands: readonly QueuedServerCommand[], events: readonly GameEvent[]): void;
     /** The end of the pass (the time line finished): what goes into `DemoInfo.extras[name]`, plain (structured-clonable) data. */
     finish(timeline: DemoTimeline): T;
 }
@@ -483,9 +485,10 @@ export class DemoPlayback {
             game.processSnapshots(s.serverTime - 1);
             const commands = game.takeCommands();
             this.pendingCommands.push(...commands);
-            timeline.snapshot(s.serverTime, game, newGamestate, commands, game.takeEvents());
+            const events = game.takeEvents();
+            timeline.snapshot(s.serverTime, game, newGamestate, commands, events);
             for (const o of observers) {
-                o.snapshot(s.serverTime, game, s.entities, s.ps, newGamestate, timeline.timeline);
+                o.snapshot(s.serverTime, game, s.entities, s.ps, newGamestate, timeline.timeline, commands, events);
             }
             this.keepLastScores();
             if (game.nextSnap === s && s.serverTime - keyframeTime >= interval) {

@@ -71,6 +71,8 @@ export interface OpenGameOptions {
      * or none: only the folder opens (the configs, menus, assets, player animations); a map or a demo is started later.
      */
     start?: boolean;
+    /** Not the game's: the folder's files opened already by the app (it reads them too): not opened again. */
+    fs?: GameFileSystem;
 }
 
 /**
@@ -110,7 +112,7 @@ export async function openGame(v: Engine, folder: FolderSource, descriptor: Sour
         if (manifest && descriptor.kind === 'http' && descriptor.manifests?.has(manifest)) {
             v.fetches.concurrency = connectionLimit(manifest);
         }
-        fs = await GameFileSystem.open([folder], {
+        fs = options.fs ?? await GameFileSystem.open([folder], {
             cod2x: descriptor.cod2x,
             onArchive: (name, i, n) => {
                 v.status(`Reading archives ${i}/${n}: ${name}`);
@@ -169,7 +171,7 @@ export async function openGame(v: Engine, folder: FolderSource, descriptor: Sour
     menusOpen.then(() => task.end(), (e: unknown) => task.end(e));
     v.shellshock?.dispose();
     v.shellshock = new ShellShockView(fs.at(ReadPriority.Low), v.renderer);
-    const assets = v.assets = new AssetManager(fs.at(ReadPriority.High));
+    const assets = v.assets = new AssetManager(fs.at(ReadPriority.High), v.textureQuality);
     assets.useRenderer(v.renderer);
     v.clients[0].clientView = null;
     // The player animations: a demo waits for them before it registers its graphics, they go with the map's images

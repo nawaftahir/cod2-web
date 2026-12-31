@@ -244,3 +244,31 @@ test('descriptorSource of an HTTP folder takes the manifests already read', asyn
     const stock = descriptorSource({ kind: 'http', url: BASE, manifests, stock: true });
     assert.deepEqual((await stock.list()).map((f) => f.path), []);
 });
+
+test('the file list and a file are asked for again when the connection is lost, not when the server refuses it', async () => {
+    const manifest = { version: 2, archives: [], files: [['a.txt', 2, 'h']] };
+    const server = (fails: number, status = 200) => {
+        let asked = 0, lists = 0;
+        const fetch = (async (url: string | URL | Request) => {
+            if (String(url).endsWith('.json')) {
+                if (lists++ < fails) {
+                    throw new TypeError('Failed to fetch');
+                }
+                return Response.json(manifest);
+            }
+            if (asked++ < fails) {
+                throw new TypeError('Failed to fetch');
+            }
+            return new Response('ok', { status });
+        }) as typeof globalThis.fetch;
+        return { fetch, asked: () => asked };
+    };
+    const lost = server(1);
+    const file = await (await httpFilesSource(BASE, { fetch: lost.fetch }).list())[0].open();
+    assert.equal((await file.read(0, 2)).length, 2);
+    assert.equal(lost.asked(), 2);
+    const refused = server(0, 404);
+    const missing = await (await httpFilesSource(BASE, { fetch: refused.fetch }).list())[0].open();
+    await assert.rejects(missing.read(0, 2), /status 404/);
+    assert.equal(refused.asked(), 1);
+});

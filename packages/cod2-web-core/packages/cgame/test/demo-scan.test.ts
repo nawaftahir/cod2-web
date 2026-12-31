@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    ClientConnection, createClientState, createEntityState, createPlayerState, DemoWriter, ET_GENERAL, ET_PLAYER, ServerMessageWriter, TrType,
+    ClientConnection, createClientState, createEntityState, createPlayerState, DemoWriter, ET_EVENTS, ET_GENERAL, ET_PLAYER, EV, ServerMessageWriter, TrType,
     type EntityState,
 } from '@cod2-web/net';
 import {
@@ -293,4 +293,38 @@ test('observers of the first pass: each snapshot, their results in DemoInfo.extr
     assert.deepEqual(worker.info.extras, { counter: expected });
     const observers: DemoScanObservers = () => [counter()];
     assert.deepEqual((await DemoPlayback.open(demo, { worker: null, observers })).info.extras, { counter: expected });
+});
+
+test('a kill that a killcam shows again counts once', () => {
+    const server = new ServerMessageWriter();
+    const cl = new ClientConnection();
+    const writer = new DemoWriter();
+    const gs = server.writeGamestate({ configstrings: ['\\mapname\\mp_test\\g_gametype\\tdm'], baselines: [], clientNum: 0, checksumFeed: 77 });
+    cl.parseServerMessage(gs.data, gs.sequence);
+    writer.recordConnection(cl);
+    server.noDelta = true;
+    const KILL = 3000, AGO = 5000;
+    for (let time = 1000; time <= 10000; time += 50) {
+        const isKillcam = time >= 7500 && time < 8500;
+        const shown = isKillcam ? time - AGO : time;
+        const ps = createPlayerState();
+        ps.commandTime = time - 30;
+        ps.deltaTime = isKillcam ? AGO : 0;
+        const entities = [player(1, time, 0), player(2, time, 100)];
+        if (shown >= KILL && shown < KILL + 300) {
+            const es = createEntityState();
+            es.number = isKillcam ? 201 : 200;
+            es.eType = ET_EVENTS + EV.obituary;
+            es.attackerEntityNum = 1;
+            es.otherEntityNum = 2;
+            es.eventParm = 0x80 | 7;
+            entities.push(es);
+        }
+        const m = server.writeSnapshot({ serverTime: time, snapFlags: 0, ps, entities, clients: [] });
+        server.noDelta = false;
+        writer.writeMessage(m.sequence, m.data, cl.parseServerMessage(m.data, m.sequence));
+        server.clientPacket(cl.serverMessageSequence, cl.serverCommandSequence);
+    }
+    const { kills } = new DemoPlayback(writer.finish()).info.timeline;
+    assert.deepEqual(kills.map((k) => [k.time, k.attacker, k.victim, k.weapon]), [[KILL, 1, 2, 'melee']]);
 });

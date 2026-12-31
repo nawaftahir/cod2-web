@@ -27,6 +27,8 @@ export enum IwiFormat {
 
 /** Header flags (byte 5). */
 export const IwiFlags = {
+    /** Always loaded in full size, whatever `r_picmip` is. */
+    NoPicmip: 0x01,
     /** No mip levels, only the full size image is stored. */
     NoMipmaps: 0x02,
     /** Six faces per mip level. */

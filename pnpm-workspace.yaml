@@ -1,5 +1,6 @@
 packages:
   - web
+  - packages/analytics
   - packages/cod2-web-core/packages/*
 
 minimumReleaseAgeExclude:

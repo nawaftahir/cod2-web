@@ -44,6 +44,9 @@ export interface DemoPeriod {
     label: string;
 }
 
+/** Not the game's: a kill shown again in a killcam is the same one when it is this close to it. */
+const SAME_KILL_MS = 500;
+
 /** An obituary (`EV_OBITUARY`) with the teams the players were in then. */
 export interface DemoKill {
     time: number;
@@ -272,10 +275,15 @@ export class DemoTimelineBuilder {
         this.zpamMatch(time, game, scores);
         const counted = !this.zpamKey || this.zpamKey.startsWith('playing');
         const names = game.weaponNames();
+        const viewed = game.nextSnap?.ps ?? game.ps;
+        // SV_GetArchivedClientInfo: a killcam shows everybody, and the kills, as they were this long ago
+        const ago = viewed?.deltaTime ?? 0;
         for (const ce of game.entities.values()) {
             const es = ce.current;
             if (es.eType === ET_PLAYER && !(es.eFlags & EntityFlags.Dead)) {
-                this.seenAlive(time, es.clientNum, es.weapon, names, counted);
+                if (!ago) {
+                    this.seenAlive(time, es.clientNum, es.weapon, names, counted);
+                }
                 this.seenModels(game, es.clientNum);
             }
             if (es.eType === ET_PLAYER && !(es.eFlags & EntityFlags.NoDraw)) {
@@ -288,9 +296,10 @@ export class DemoTimelineBuilder {
                 }
             }
         }
-        const viewed = game.nextSnap?.ps ?? game.ps;
         if (viewed && viewed.pm_type < PmType.Dead && viewed.pm_flags & (PmFlags.Player | PmFlags.Follow)) {
-            this.seenAlive(time, viewed.clientNum, viewed.weapon, names, counted);
+            if (!ago) {
+                this.seenAlive(time, viewed.clientNum, viewed.weapon, names, counted);
+            }
             this.seenModels(game, viewed.clientNum);
         }
         if (viewed && viewed.pm_type !== PmType.Spectator && viewed.pm_flags & (PmFlags.Player | PmFlags.Follow)) {
@@ -301,17 +310,23 @@ export class DemoTimelineBuilder {
             const es = e.entity;
             if (e.number === EV.obituary && es) {
                 const attacker = es.attackerEntityNum, victim = es.otherEntityNum;
+                const at = time - ago;
+                if (ago && (at < t.snapshotTimes[0] || t.kills.some((k) => k.victim === victim && k.attacker === attacker && Math.abs(k.time - at) < SAME_KILL_MS))) {
+                    continue;
+                }
                 // eventParm: the weapon, or 0x80 | the means of death (CG_Obituary)
                 const parm = es.eventParm & 0xff;
                 const from = place(attacker), to = place(victim);
                 t.kills.push({
-                    time, attacker, victim, weapon: parm & 0x80 ? MOD_NAMES[parm & 0x7f] ?? '' : names[parm] ?? '',
+                    time: at, attacker, victim, weapon: parm & 0x80 ? MOD_NAMES[parm & 0x7f] ?? '' : names[parm] ?? '',
                     attackerTeam: game.clients.get(attacker)?.team ?? 0, victimTeam: game.clients.get(victim)?.team ?? 0,
                     distance: from && to && attacker !== victim ? Math.hypot(from[0] - to[0], from[1] - to[1], from[2] - to[2]) : null,
                     body: this.bodyOf(victim, attacker),
                     readyup: zpamReadyup(game.configstrings[CS_SERVERINFO] ?? ''),
                 });
-                this.endLife(victim, time);
+                if (!ago) {
+                    this.endLife(victim, time);
+                }
                 this.seen.delete(victim);
             }
         }
@@ -503,6 +518,8 @@ export class DemoTimelineBuilder {
     finish(): DemoTimeline {
         this.endRound();
         const t = this.timeline;
+        // A killcam can show an earlier one that was not seen then
+        t.kills.sort((a, b) => a.time - b.time);
         const rounds: DemoRound[] = [];
         for (const r of t.rounds) {
             if (this.zpamMaps.has(this.mapAt(r.start)!)) {

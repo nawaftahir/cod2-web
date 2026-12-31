@@ -16,7 +16,7 @@ export { evaluateTrajectory } from './trajectory.js';
 export { createPlayerState, createUserCmd, defaultUserCmd, angleToShort, shortToAngle, addPredictableEvent } from './pmove/player-state.js';
 export { PmEvent, entityEventNumber } from './pmove/events.js';
 export type { DefaultUserCmdState, PlayerState, UserCmd } from './pmove/player-state.js';
-export { Pmove, registerPmoveDvars, MANTLE_ANIMS, addLeanToPosition, getViewHeightLerpTime } from './pmove/pmove.js';
+export { Pmove, registerPmoveDvars, MANTLE_ANIMS, addLeanToPosition, getViewHeightLerpTime, viewHeightAdjust } from './pmove/pmove.js';
 export type { PmoveDvars, PmoveTraceFn, PmoveEvent, PmoveOptions } from './pmove/pmove.js';
 export { WeaponDefs, WeaponType, WeaponClass, OffhandClass, SLOT_PRIMARY, SLOT_PRIMARYB } from './weapons/weapon-def.js';
 export type { WeaponDef, WeaponFileSource } from './weapons/weapon-def.js';

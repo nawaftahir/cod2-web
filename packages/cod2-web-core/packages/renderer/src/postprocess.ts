@@ -422,7 +422,8 @@ export class PostProcess {
     afterGlow: (() => void) | null = null;
 
     private readonly hdr: boolean;
-    private readonly samples: number;
+    /** MSAA samples of the scene target (`PostProcessOptions.samples`); a change counts from the next `begin`. */
+    samples: number;
     private readonly floatTargets: boolean;
     /** 32 bit float color targets can be drawn into (the linear depth keeps its precision far away). */
     private readonly fullFloatTargets: boolean;
@@ -513,6 +514,11 @@ export class PostProcess {
         width = Math.max(1, Math.round(width));
         height = Math.max(1, Math.round(height));
         let target = this.target;
+        if (target && target.samples !== this.samples) {
+            target.depthTexture?.dispose();
+            target.dispose();
+            target = null;
+        }
         if (!target) {
             const depthTexture = new THREE.DepthTexture(width, height);
             depthTexture.type = THREE.UnsignedIntType;

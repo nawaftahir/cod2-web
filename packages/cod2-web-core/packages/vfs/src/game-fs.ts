@@ -164,6 +164,19 @@ export class GameFileSystem {
         return this.files.has(normalizePath(path));
     }
 
+    /**
+     * Not the game's: a file also under another path, unless that path has one (e.g. a stock map in place of a fixed
+     * version of it that is missing). `list` does not name it. False when nothing was linked.
+     */
+    link(path: string, target: string): boolean {
+        const origin = this.files.get(normalizePath(target));
+        if (!origin || this.exists(path)) {
+            return false;
+        }
+        this.files.set(normalizePath(path), origin);
+        return true;
+    }
+
     /** Where the file comes from, or undefined. */
     origin(path: string): FileOrigin | undefined {
         return this.files.get(normalizePath(path));

@@ -305,6 +305,8 @@ export class FrameLoop {
         }
         if (v.loading.visible) {
             v.player.inputEnabled = false;
+            // CL_FirstSnapshot: a demo's time goes on from the first frame shown, not over the loading
+            v.demo?.resetClock(now);
             this.drawConnectScreen(now, views);
             v.client.cod2xHud.fps.reset();
             this.stats(now);
@@ -458,10 +460,16 @@ export class FrameLoop {
 
     /**
      * The post process a frame's 3D draws through (null: the screen): for `frame` (`framePost`), or for the scene's depth
-     * (`sceneDepth`: an extension's passes need it, `ViewExtension.sceneDepth`).
+     * (`sceneDepth`: an extension's passes need it, `ViewExtension.sceneDepth`), or for its antialiasing (`Engine.sceneSamples`).
      */
     private framePostProcess(frame: PostFrame, sceneDepth: boolean): PostProcess | null {
-        return frame.glow || frame.blur || frame.effect || frame.filmTweak || sceneDepth ? this.post ??= new PostProcess(this.v.renderer) : null;
+        const { renderer, sceneSamples } = this.v;
+        if (!frame.glow && !frame.blur && !frame.effect && !frame.filmTweak && !sceneDepth && !sceneSamples) {
+            return null;
+        }
+        const post = this.post ??= new PostProcess(renderer);
+        post.samples = sceneSamples ?? post.samples;
+        return post;
     }
 
     /**
@@ -1013,7 +1021,12 @@ export class FrameLoop {
         const hudShown = follower || !menus.hidesHud;
         // Not the game's: an extension draws none of the game's 2D (`HudPolicy.game2D`: e.g. a map from above), only its
         // own under the HUD (the messages keep their time)
+        const hasCrosshair = !thirdPerson && ps.pmType <= PmType.Intermission && ps.pmType !== PmType.Spectator;
         if (this.draw2DDvar.bool && !hud.game2D) {
+            // The scope overlay stays (`HudPolicy.scopeOverlay` has its own switch): the zoom and the hidden gun do too
+            if (v.crosshair && hasCrosshair) {
+                v.viewWeapon.paintCrosshair(v.crosshair, ps, camera.fov, true, undefined, null, !hud.scopeOverlay);
+            }
             this.extensions2D(hud.hud2DOnly, now, menus.painter, camera, view);
             if (v.demo || v.live.online) {
                 v.messages?.setTime(time);
@@ -1025,7 +1038,7 @@ export class FrameLoop {
             // CG_DrawCrosshair: not for spectators, the dead and the third person view; the scope overlay first (whatever
             // cg_drawCrosshair), then the crosshair (cg_drawCrosshair) or a turret's (cg_drawTurretCrosshair). Not the
             // game's: an extension leaves the scope overlay out (`HudPolicy.scopeOverlay`)
-            if (v.crosshair && !thirdPerson && ps.pmType <= PmType.Intermission && ps.pmType !== PmType.Spectator) {
+            if (v.crosshair && hasCrosshair) {
                 v.viewWeapon.paintCrosshair(v.crosshair, ps, camera.fov, !hudShown, crosshairPosition(), v.turretWeapon(), !hud.scopeOverlay);
             }
             // A free flying spectator: "Spectator" in place of the HUD menus; the demo's free camera shows no player HUD

@@ -895,7 +895,7 @@ export class Pmove {
         this.maxs[0] = ps.maxs[0]; this.maxs[1] = ps.maxs[1]; this.maxs[2] = ps.maxs[2];
         if (ps.pmType > PmType.Intermission) {
             ps.viewHeightTarget = VIEW_HEIGHT_DEAD;
-            this.viewHeightAdjust(ps, pml);
+            viewHeightAdjust(ps, this.cmd.serverTime, pml.frametime);
             return;
         }
         if (ps.eFlags & EntityFlags.Turret) {
@@ -987,7 +987,7 @@ export class Pmove {
                 ps.viewHeightTarget = ps.pmFlags & PmFlags.Crouch ? VIEW_HEIGHT_CROUCH : VIEW_HEIGHT_STAND;
             }
         }
-        this.viewHeightAdjust(ps, pml);
+        viewHeightAdjust(ps, this.cmd.serverTime, pml.frametime);
         if (ps.viewHeightTarget === VIEW_HEIGHT_CROUCH) {
             this.maxs[2] = MAXS_CROUCH;
             ps.eFlags = (ps.eFlags | EntityFlags.Crouching) & ~EntityFlags.Prone;
@@ -1043,76 +1043,6 @@ export class Pmove {
         }
         const t = (this.cmd.serverTime - ps.viewHeightLerpTime) / getViewHeightLerpTime(ps.viewHeightLerpTarget, ps.viewHeightLerpDown);
         return Math.min(1, Math.max(0, t));
-    }
-
-    /**
-     * `PM_ViewHeightAdjust`: the view height follows keyframes towards the target (200 ms, 400 ms into or out of prone);
-     * a change of the target midway turns the running change around. Other heights (dead: 8) move 180 units a second.
-     */
-    private viewHeightAdjust(ps: PlayerState, pml: Pml): void {
-        if (!ps.viewHeightTarget || ps.viewHeightCurrent === 0) {
-            ps.viewHeightCurrent = ps.pmType === PmType.Spectator ? 0 : ps.viewHeightTarget;
-            return;
-        }
-        if (ps.viewHeightCurrent === ps.viewHeightTarget && !ps.viewHeightLerpTime) {
-            return;
-        }
-        const target = ps.viewHeightTarget;
-        if (target !== VIEW_HEIGHT_PRONE && target !== VIEW_HEIGHT_CROUCH && target !== VIEW_HEIGHT_STAND) {
-            // Dead and other heights: 180 units a second towards the target
-            ps.viewHeightLerpTime = 0;
-            const step = pml.frametime * 180;
-            const current = target > ps.viewHeightCurrent ? ps.viewHeightCurrent + step : ps.viewHeightCurrent - step;
-            ps.viewHeightCurrent = (target > ps.viewHeightCurrent ? current < target : target < current) ? current : target;
-            return;
-        }
-        const now = this.cmd.serverTime;
-        if (ps.viewHeightLerpTime) {
-            let percent = Math.trunc((now - ps.viewHeightLerpTime) * 100 / getViewHeightLerpTime(ps.viewHeightLerpTarget, ps.viewHeightLerpDown));
-            if (percent >= 100) {
-                ps.viewHeightCurrent = ps.viewHeightLerpTarget;
-                ps.viewHeightLerpTime = 0;
-                percent = 100;
-            } else {
-                percent = Math.max(0, percent);
-                ps.viewHeightCurrent = viewLerpHeight(ps.viewHeightLerpTarget, ps.viewHeightLerpDown, percent);
-            }
-            if (ps.viewHeightLerpTime && target !== ps.viewHeightLerpTarget) {
-                // Turn around when the target is on the other side of the running change
-                const turn = target < ps.viewHeightLerpTarget ? !ps.viewHeightLerpDown : ps.viewHeightLerpDown;
-                if (turn) {
-                    ps.viewHeightLerpDown = !ps.viewHeightLerpDown;
-                    const t = ps.viewHeightLerpTarget;
-                    if (!ps.viewHeightLerpDown) {
-                        ps.viewHeightLerpTarget = t === VIEW_HEIGHT_PRONE ? VIEW_HEIGHT_CROUCH : t === VIEW_HEIGHT_CROUCH ? VIEW_HEIGHT_STAND : t;
-                    } else {
-                        ps.viewHeightLerpTarget = t === VIEW_HEIGHT_STAND ? VIEW_HEIGHT_CROUCH : t === VIEW_HEIGHT_CROUCH ? VIEW_HEIGHT_PRONE : t;
-                    }
-                    const rest = 100 - percent;
-                    if (rest === 100) {
-                        ps.viewHeightCurrent = ps.viewHeightLerpTarget;
-                        ps.viewHeightLerpTime = 0;
-                    } else {
-                        ps.viewHeightLerpTime = now - rest * 0.01 * getViewHeightLerpTime(ps.viewHeightLerpTarget, ps.viewHeightLerpDown);
-                        ps.viewHeightCurrent = viewLerpHeight(ps.viewHeightLerpTarget, ps.viewHeightLerpDown, rest);
-                    }
-                }
-            }
-        }
-        if (!ps.viewHeightLerpTime && ps.viewHeightTarget !== ps.viewHeightCurrent) {
-            ps.viewHeightLerpTime = now;
-            const current = ps.viewHeightCurrent;
-            if (target === VIEW_HEIGHT_PRONE) {
-                ps.viewHeightLerpDown = true;
-                ps.viewHeightLerpTarget = current <= VIEW_HEIGHT_CROUCH ? VIEW_HEIGHT_PRONE : VIEW_HEIGHT_CROUCH;
-            } else if (target === VIEW_HEIGHT_CROUCH) {
-                ps.viewHeightLerpDown = current > VIEW_HEIGHT_CROUCH;
-                ps.viewHeightLerpTarget = VIEW_HEIGHT_CROUCH;
-            } else {
-                ps.viewHeightLerpDown = false;
-                ps.viewHeightLerpTarget = current >= VIEW_HEIGHT_CROUCH ? VIEW_HEIGHT_STAND : VIEW_HEIGHT_CROUCH;
-            }
-        }
     }
 
     // ---------------------------------------------------------------- Ground
@@ -2534,6 +2464,75 @@ function pitchForYawOnNormal(yaw: number, normal: ArrayLike<number>): number {
     forward[2] = -(normal[0] * forward[0] + normal[1] * forward[1]) / (normal[2] || 1);
     vec3Normalize(forward);
     return -Math.asin(Math.max(-1, Math.min(1, forward[2]))) * 180 / Math.PI;
+}
+
+/**
+ * `PM_ViewHeightAdjust`: the view height follows keyframes towards the target (200 ms, 400 ms into or out of prone);
+ * a change of the target midway turns the running change around. Other heights (dead: 8) move 180 units a second.
+ */
+export function viewHeightAdjust(ps: PlayerState, now: number, frametime: number): void {
+    if (!ps.viewHeightTarget || ps.viewHeightCurrent === 0) {
+        ps.viewHeightCurrent = ps.pmType === PmType.Spectator ? 0 : ps.viewHeightTarget;
+        return;
+    }
+    if (ps.viewHeightCurrent === ps.viewHeightTarget && !ps.viewHeightLerpTime) {
+        return;
+    }
+    const target = ps.viewHeightTarget;
+    if (target !== VIEW_HEIGHT_PRONE && target !== VIEW_HEIGHT_CROUCH && target !== VIEW_HEIGHT_STAND) {
+        // Dead and other heights: 180 units a second towards the target
+        ps.viewHeightLerpTime = 0;
+        const step = frametime * 180;
+        const current = target > ps.viewHeightCurrent ? ps.viewHeightCurrent + step : ps.viewHeightCurrent - step;
+        ps.viewHeightCurrent = (target > ps.viewHeightCurrent ? current < target : target < current) ? current : target;
+        return;
+    }
+    if (ps.viewHeightLerpTime) {
+        let percent = Math.trunc((now - ps.viewHeightLerpTime) * 100 / getViewHeightLerpTime(ps.viewHeightLerpTarget, ps.viewHeightLerpDown));
+        if (percent >= 100) {
+            ps.viewHeightCurrent = ps.viewHeightLerpTarget;
+            ps.viewHeightLerpTime = 0;
+            percent = 100;
+        } else {
+            percent = Math.max(0, percent);
+            ps.viewHeightCurrent = viewLerpHeight(ps.viewHeightLerpTarget, ps.viewHeightLerpDown, percent);
+        }
+        if (ps.viewHeightLerpTime && target !== ps.viewHeightLerpTarget) {
+            // Turn around when the target is on the other side of the running change
+            const turn = target < ps.viewHeightLerpTarget ? !ps.viewHeightLerpDown : ps.viewHeightLerpDown;
+            if (turn) {
+                ps.viewHeightLerpDown = !ps.viewHeightLerpDown;
+                const t = ps.viewHeightLerpTarget;
+                if (!ps.viewHeightLerpDown) {
+                    ps.viewHeightLerpTarget = t === VIEW_HEIGHT_PRONE ? VIEW_HEIGHT_CROUCH : t === VIEW_HEIGHT_CROUCH ? VIEW_HEIGHT_STAND : t;
+                } else {
+                    ps.viewHeightLerpTarget = t === VIEW_HEIGHT_STAND ? VIEW_HEIGHT_CROUCH : t === VIEW_HEIGHT_CROUCH ? VIEW_HEIGHT_PRONE : t;
+                }
+                const rest = 100 - percent;
+                if (rest === 100) {
+                    ps.viewHeightCurrent = ps.viewHeightLerpTarget;
+                    ps.viewHeightLerpTime = 0;
+                } else {
+                    ps.viewHeightLerpTime = now - rest * 0.01 * getViewHeightLerpTime(ps.viewHeightLerpTarget, ps.viewHeightLerpDown);
+                    ps.viewHeightCurrent = viewLerpHeight(ps.viewHeightLerpTarget, ps.viewHeightLerpDown, rest);
+                }
+            }
+        }
+    }
+    if (!ps.viewHeightLerpTime && ps.viewHeightTarget !== ps.viewHeightCurrent) {
+        ps.viewHeightLerpTime = now;
+        const current = ps.viewHeightCurrent;
+        if (target === VIEW_HEIGHT_PRONE) {
+            ps.viewHeightLerpDown = true;
+            ps.viewHeightLerpTarget = current <= VIEW_HEIGHT_CROUCH ? VIEW_HEIGHT_PRONE : VIEW_HEIGHT_CROUCH;
+        } else if (target === VIEW_HEIGHT_CROUCH) {
+            ps.viewHeightLerpDown = current > VIEW_HEIGHT_CROUCH;
+            ps.viewHeightLerpTarget = VIEW_HEIGHT_CROUCH;
+        } else {
+            ps.viewHeightLerpDown = false;
+            ps.viewHeightLerpTarget = current >= VIEW_HEIGHT_CROUCH ? VIEW_HEIGHT_STAND : VIEW_HEIGHT_CROUCH;
+        }
+    }
 }
 
 /** `PM_GetViewHeightLerpTime`. */

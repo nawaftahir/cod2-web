@@ -27,6 +27,7 @@ const AnimsView = lazy(() => import('../features/anims/AnimsView'));
 const SoundsView = lazy(() => import('../features/sounds/SoundsView'));
 const WeaponsView = lazy(() => import('../features/weapons/WeaponsView'));
 const MenusView = lazy(() => import('../features/menus/MenusView'));
+const DemoView = lazy(() => import('../features/demo/DemoView'));
 
 function bindShellShortcuts(togglePalette: () => void): () => void {
   const onKey = (e: KeyboardEvent) => {
@@ -242,6 +243,17 @@ export function AppShell() {
               }
             >
               <MenusView />
+            </Loading>
+          </Show>
+          <Show when={activeFeature() === 'demo'}>
+            <Loading
+              fallback={
+                <div class="flex flex-1 items-center justify-center text-[13px] text-text-1">
+                  Loading Demo Viewer...
+                </div>
+              }
+            >
+              <DemoView />
             </Loading>
           </Show>
         </Errored>

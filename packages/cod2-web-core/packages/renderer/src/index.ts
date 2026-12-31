@@ -1,4 +1,4 @@
-export { AssetManager, DEFAULT_SAMPLER_STATE, samplerParams, type SamplerParams } from './assets.js';
+export { AssetManager, DEFAULT_SAMPLER_STATE, samplerParams, skippedLevels, type SamplerParams, type TextureQuality } from './assets.js';
 export { pageTurn } from './page-turn.js';
 export type { AssetLoads, XModelLodData } from './assets.js';
 export { createMaterial, createSceneUniforms, createSkyShader, applyStates, shaderFeatures, setFog, fogFromMapScript, setPolygonOffset, polygonOffsetLevel } from './materials.js';

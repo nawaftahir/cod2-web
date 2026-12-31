@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { GameFileSystem, ReadPriority } from '@cod2-web/vfs';
 import {
-    decodeIwiLevel, isCompressedIwi, IwiFormat, latin1, parseIwi, parseMaterial, parseStateMap, parseTechnique, parseTechniqueSet,
+    decodeIwiLevel, isCompressedIwi, IwiFlags, IwiFormat, latin1, parseIwi, parseMaterial, parseStateMap, parseTechnique, parseTechniqueSet,
     parseXAnim, parseXModel, parseXModelParts, parseXModelSurfs,
-    type Material, type StateMap, type TechniquePass, type XAnim, type XBone, type XModel, type XSurface,
+    type IwiImage, type Material, type StateMap, type TechniquePass, type XAnim, type XBone, type XModel, type XSurface,
 } from '@cod2-web/formats';
 import { releaseModelSurfaceGeometries } from './models.js';
 
@@ -62,6 +62,28 @@ export function samplerParams(state: number): SamplerParams {
 /** The anisotropy of an anisotropic sampler (`r_anisotropy`, at the quality this renders at). */
 const ANISOTROPY = 4;
 
+/** The game's texture settings (`AssetManager.setQuality` changes them). */
+export interface TextureQuality {
+    /** `r_picmip`: how many of the largest levels are left out (0-3; here also of the normal and specular maps). */
+    picmip: number;
+    /** `r_textureMode`: how the textures without a filter of their own are sampled. */
+    filter: 'bilinear' | 'trilinear' | 'anisotropic';
+}
+
+const BEST_TEXTURES: TextureQuality = { picmip: 0, filter: 'anisotropic' };
+
+/** `Image_GetPicmip`: the levels an image is loaded without (`Image_ClampPicmip`: the smaller side stays 4 or more). */
+export function skippedLevels(image: Pick<IwiImage, 'flags' | 'faces' | 'width' | 'height' | 'levels'>, picmip: number): number {
+    if (image.flags & (IwiFlags.NoPicmip | IwiFlags.NoMipmaps) || image.faces !== 1) {
+        return 0;
+    }
+    let skipped = Math.min(3, picmip, image.levels[0].length - 1);
+    while (skipped > 0 && Math.min(image.width, image.height) >> skipped < 4) {
+        skipped--;
+    }
+    return Math.max(0, skipped);
+}
+
 /** The skeleton and meshes of one LOD of a model. */
 export interface XModelLodData {
     bones: XBone[];
@@ -92,6 +114,9 @@ export class AssetManager {
      */
     private readonly samplerVariants = new Map<THREE.Texture, Map<number, THREE.Texture>>();
     private readonly variantBase = new WeakMap<THREE.Texture, THREE.Texture>();
+    /** How each variant is sampled, and the file of each texture (`setQuality` makes them anew from these). */
+    private readonly variantParams = new WeakMap<THREE.Texture, SamplerParams>();
+    private readonly images = new WeakMap<THREE.Texture, IwiImage>();
     private readonly materials = new Map<string, Promise<Material | null>>();
     private readonly techniqueSets = new Map<string, Promise<Map<string, string> | null>>();
     private readonly techniques = new Map<string, Promise<TechniquePass[] | null>>();
@@ -112,7 +137,80 @@ export class AssetManager {
     /** The loads running by kind (shared by the views of `at`). */
     private readonly loading: AssetLoads = { textures: 0, models: 0, materials: 0, animations: 0, other: 0 };
 
-    constructor(readonly fs: GameFileSystem) {}
+    constructor(readonly fs: GameFileSystem, private quality: TextureQuality = BEST_TEXTURES) {}
+
+    /**
+     * Not the game's (it loads them again: `vid_restart`): the texture settings change at once. The loaded textures get
+     * their other levels from the files kept, so whatever draws them stays as it is.
+     */
+    setQuality(quality: TextureQuality): void {
+        const old = this.quality;
+        if (old.picmip === quality.picmip && old.filter === quality.filter) {
+            return;
+        }
+        this.quality = { ...quality };
+        for (const texture of this.loadedTextures.values()) {
+            const image = this.images.get(texture);
+            if (!image || image.faces !== 1) {
+                continue;
+            }
+            const isResized = skippedLevels(image, old.picmip) !== skippedLevels(image, quality.picmip);
+            if (!isResized && old.filter === quality.filter) {
+                continue;
+            }
+            const variants = [...this.samplerVariants.get(texture)?.values() ?? []];
+            // First: three.js finds what to free by the picture
+            texture.dispose();
+            variants.forEach((v) => v.dispose());
+            if (isResized) {
+                const mipmaps = this.mipmaps(image);
+                texture.source = new THREE.TextureSource(mipmaps[0]);
+                texture.mipmaps = mipmaps;
+            }
+            this.filterTexture(texture);
+            texture.needsUpdate = true;
+            for (const variant of variants) {
+                variant.source = texture.source;
+                variant.mipmaps = texture.mipmaps;
+                this.filterVariant(variant);
+                variant.needsUpdate = true;
+            }
+        }
+    }
+
+    /** The GPU takes the image's blocks as they are. */
+    private staysCompressed(image: IwiImage): boolean {
+        return isCompressedIwi(image.format) && this.s3tc && image.faces === 1;
+    }
+
+    /** The levels an image is drawn with (`r_picmip`), decoded unless the GPU does that. */
+    private mipmaps(image: IwiImage): ImageData[] {
+        const skipped = skippedLevels(image, this.quality.picmip);
+        const compressed = this.staysCompressed(image);
+        return image.levels[0].slice(skipped).map((l, i) => ({
+            data: compressed ? l.data : decodeIwiLevel(image, i + skipped), width: l.width, height: l.height,
+        })) as unknown as ImageData[];
+    }
+
+    /** The default sampler state (`DEFAULT_SAMPLER_STATE`); the other states sample a texture of their own (`sampled`). */
+    private filterTexture(texture: THREE.Texture): void {
+        const { filter } = this.quality;
+        texture.anisotropy = filter === 'anisotropic' ? ANISOTROPY : 1;
+        texture.minFilter = !texture.mipmaps || texture.mipmaps.length < 2 ? THREE.LinearFilter
+            : filter === 'bilinear' ? THREE.LinearMipmapNearestFilter : THREE.LinearMipmapLinearFilter;
+    }
+
+    /** The filters of a variant (`sampled`). */
+    private filterVariant(variant: THREE.Texture): void {
+        const p = this.variantParams.get(variant)!;
+        const { filter } = this.quality;
+        const nearest = p.filter === 'nearest';
+        const mipmapped = !!variant.mipmaps && variant.mipmaps.length > 1;
+        variant.minFilter = !mipmapped || p.mip === 'none' ? (nearest ? THREE.NearestFilter : THREE.LinearFilter)
+            : p.mip === 'nearest' || filter === 'bilinear' ? (nearest ? THREE.NearestMipmapNearestFilter : THREE.LinearMipmapNearestFilter)
+            : (nearest ? THREE.NearestMipmapLinearFilter : THREE.LinearMipmapLinearFilter);
+        variant.anisotropy = p.anisotropic && filter === 'anisotropic' ? ANISOTROPY : 1;
+    }
 
     /**
      * The same assets (the caches are shared) whose files are read at a priority (`GameFileSystem.at`): a loader of
@@ -257,13 +355,9 @@ export class AssetManager {
         let variant = variants?.get(key);
         if (!variant) {
             variant = texture.clone();
-            const mipmapped = texture.minFilter !== THREE.LinearFilter;
-            const nearest = p.filter === 'nearest';
-            variant.magFilter = nearest ? THREE.NearestFilter : THREE.LinearFilter;
-            variant.minFilter = !mipmapped || p.mip === 'none' ? (nearest ? THREE.NearestFilter : THREE.LinearFilter)
-                : p.mip === 'nearest' ? (nearest ? THREE.NearestMipmapNearestFilter : THREE.LinearMipmapNearestFilter)
-                : (nearest ? THREE.NearestMipmapLinearFilter : THREE.LinearMipmapLinearFilter);
-            variant.anisotropy = p.anisotropic ? ANISOTROPY : 1;
+            this.variantParams.set(variant, p);
+            variant.magFilter = p.filter === 'nearest' ? THREE.NearestFilter : THREE.LinearFilter;
+            this.filterVariant(variant);
             variant.wrapS = p.clampU ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
             variant.wrapT = p.clampV ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
             if (!variants) {
@@ -285,34 +379,31 @@ export class AssetManager {
         }
         const image = parseIwi(bytes);
         let texture: THREE.Texture;
-        if (isCompressedIwi(image.format) && this.s3tc && image.faces === 1) {
+        if (this.staysCompressed(image)) {
             const format = image.format === IwiFormat.DXT1 ? THREE.RGBA_S3TC_DXT1_Format
                 : image.format === IwiFormat.DXT3 ? THREE.RGBA_S3TC_DXT3_Format : THREE.RGBA_S3TC_DXT5_Format;
             // WebGL needs every level down to 1x1; the game stores them all
-            const mipmaps = image.levels[0].map((l) => ({ data: l.data, width: l.width, height: l.height })) as unknown as ImageData[];
-            texture = new THREE.CompressedTexture(mipmaps, image.width, image.height, format);
-            texture.minFilter = mipmaps.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+            const mipmaps = this.mipmaps(image);
+            texture = new THREE.CompressedTexture(mipmaps, mipmaps[0].width, mipmaps[0].height, format);
         } else if (image.faces === 6) {
             // three.js uploads a cube map of DataTextures when its images are DataTextures
             const faces = [0, 1, 2, 3, 4, 5].map((f) => new THREE.DataTexture(decodeIwiLevel(image, 0, f) as Uint8Array<ArrayBuffer>, image.width, image.height, THREE.RGBAFormat));
             const cube = new THREE.CubeTexture(faces as unknown as HTMLImageElement[]);
             cube.format = THREE.RGBAFormat;
             cube.generateMipmaps = false;
-            cube.minFilter = THREE.LinearFilter;
             texture = cube;
         } else {
-            const mipmaps = image.levels[0].map((l, i) => ({ data: decodeIwiLevel(image, i), width: l.width, height: l.height })) as unknown as ImageData[];
-            const t = new THREE.DataTexture(mipmaps[0].data as unknown as Uint8Array<ArrayBuffer>, image.width, image.height, THREE.RGBAFormat);
+            const mipmaps = this.mipmaps(image);
+            const t = new THREE.DataTexture(mipmaps[0].data as unknown as Uint8Array<ArrayBuffer>, mipmaps[0].width, mipmaps[0].height, THREE.RGBAFormat);
             t.mipmaps = mipmaps;
-            t.minFilter = mipmaps.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
             t.generateMipmaps = false;
             texture = t;
         }
         texture.name = name;
         texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
         texture.magFilter = THREE.LinearFilter;
-        // The default sampler state (`DEFAULT_SAMPLER_STATE`); the other states sample a texture of their own (`sampled`)
-        texture.anisotropy = ANISOTROPY;
+        this.filterTexture(texture);
+        this.images.set(texture, image);
         // Game texture coordinates are Direct3D ones: v grows downwards, rows are stored top first
         texture.flipY = false;
         texture.needsUpdate = true;
